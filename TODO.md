@@ -70,30 +70,35 @@ ___
 - Implement sending an JPEG image through websocket. **DONE**
 
 *NEXT*
-- Add failsafe for angular velocity crossing a thereshold
+- Add failsafe for angular velocity crossing a thereshold **DONE**
 
 - Failing to init one single module halts the floatsat. Have a more graceful error handling.
 
 - Update the specs to match the firmware changes (new commands, photo now uses the amount of photos instead of duration, changed telemetry packets)
 
-- Skeleton code for the Sunchaser Mission
+- Skeleton code for the Sunchaser Mission **DONE**
 
-- Implemente the mission states (A mission allows only a certain set of commands. IDEA: We could implement this as a bitmask for the action flags?)
+- Implemente the mission states (A mission allows only a certain set of commands. IDEA: We could implement this as a bitmask for the action flags?) **DONE**
 
-- After a photo is taken, the corresponding entry in the photo list should be deleted
+- After a photo is taken, the corresponding entry in the photo list should be deleted **DONE**
 
-- Delete the `photo move` command.
+- Delete the `photo move` command. **DONE**
 
 - Make the ground station set the RTC on connection
 
-- Detect when the reaction wheel cannot change momentum anymore (the rotation air acceleration added too much angular momentum. This happens when the wheel gets stuck in its maximum PWM value and is not able to hold position)
+- Detect when the reaction wheel cannot change momentum anymore (the rotation air acceleration added too much angular momentum. This happens when the wheel gets stuck in its maximum PWM value and is not able to hold position) **DONE**
 
-- Add the `on_photo_failure` callback
+- Add the `on_photo_failure` callback **DONE**
 
 - Look into client cleaunp after disconnection on the ESP32
 
 
 *NEXT 2*
+Refactor the code to have a cleaner program flow
+- 
+
+
+*Later*
 - Implementation with the actual Ground Station UI
 
 

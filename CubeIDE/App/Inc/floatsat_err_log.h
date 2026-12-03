@@ -27,8 +27,9 @@
   }                                           \
 }while(0)
 
-#define LOG_ON_ERR(x, tag, format, ...) do {    \
-    floatsat_err_t ret_val = (x);                              \
+#define LOG_ON_ERR(x, ret_val, tag, format, ...) do {    \
+    floatsat_err_t ret_val_ = (x);              \
+    ret_val = ret_val_;                         \
     if(ret_val != ERR_OK){                      \
       LOGE(tag, format, ##__VA_ARGS__);         \
     }                                           \

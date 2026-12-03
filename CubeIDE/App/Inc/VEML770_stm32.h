@@ -115,6 +115,8 @@ floatsat_err_t VEML7700_TurnOff(VEML7700_handle_t *handle);
 floatsat_err_t VEML7700_SetGain(VEML7700_handle_t *handle, uint16_t gain);
 floatsat_err_t VEML7700_IntTime(VEML7700_handle_t *handle, uint16_t int_time);
 
+floatsat_err_t VEML7700_GetIntTimeMs(VEML7700_handle_t *handle, uint16_t *int_time_ms);
+
 
 
 

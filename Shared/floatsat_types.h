@@ -4,8 +4,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include "stm32f4xx_hal.h"
-
 #include "floatsat_defs.h"
 #include "fs_commands.h"
 
@@ -71,9 +69,10 @@ typedef struct __attribute__((packed)) control_data_t {
 
 typedef struct __attribute__((packed)) light_control_data_t {
     float light_readings[FLOATSAT_LIGHT_SENSOR_AMOUNT];
+    float theta;
     float e_light;
     float delta_theta;
-    float new_theta;
+    float new_theta_ref;
 }light_control_data_t;
 
 typedef struct control_vars_t control_vars_t;
@@ -107,19 +106,6 @@ typedef struct floatsat_msg_header_t {
     uint16_t len;
     uint16_t crc;
 }floatsat_msg_header_t;
-
-
-typedef struct gpio_info_t {
-    GPIO_TypeDef    *port;
-    uint16_t        gpio_num;
-}gpio_info_t;
-
-typedef struct status_leds_t{
-    gpio_info_t     led_red;
-    gpio_info_t     led_orange;
-    gpio_info_t     led_green;
-    gpio_info_t     led_blue;
-}status_leds_t;
 
 
 #endif

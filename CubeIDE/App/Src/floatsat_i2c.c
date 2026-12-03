@@ -61,7 +61,8 @@ floatsat_err_t I2C_BusRecover(i2c_info_t *i2c)
 
     // Init once again
     i2c->init_fn();
-    
+
+    HAL_Delay(2);
 
     return ERR_OK;
 }

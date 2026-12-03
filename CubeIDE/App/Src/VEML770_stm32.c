@@ -11,6 +11,7 @@ static floatsat_err_t VEML7700_ValidateParams(VEML7700_handle_t *handle);
 
 static float apply_sensor_correction(float raw_val_lux);
 static floatsat_err_t reg_value_to_lux(VEML7700_handle_t *handle, uint16_t reg_val, float *out);
+static inline int int_time_to_idx(uint16_t int_time);
 
 static const float VEML7700_CONV_FACTOR_TABLE[6][4] = {
 //              GAIN_1      GAIN_2      GAIN_1_8    GAIN_1_4
@@ -20,6 +21,10 @@ static const float VEML7700_CONV_FACTOR_TABLE[6][4] = {
 /* 800ms */    {0.0084f,    0.0042f,    0.0672f,    0.0336f},
 /* 50ms */     {0.1344f,    0.0672f,    1.0752f,    0.5376f},
 /* 25ms */     {0.2688f,    0.1344f,    2.1504f,    1.0752f},
+};
+
+static const uint16_t VEML7700_INT_TIME_MS[6] = {
+    100U, 200U, 400U, 800U, 50U, 25U
 };
 
 
@@ -121,6 +126,21 @@ floatsat_err_t VEML7700_IntTime(VEML7700_handle_t *handle, uint16_t int_time)
     GOTO_ON_ERR(VEML7700_TurnOn(handle), err, ret);
 err:
     return ret;
+}
+
+floatsat_err_t VEML7700_GetIntTimeMs(VEML7700_handle_t *handle, uint16_t *int_time_ms)
+{
+    int int_idx = int_time_to_idx(handle->int_time >> 6U);
+    if(int_idx == -1){
+        // This should not happen becuase we already validate the parameters at 
+        /// the start, but I'll leave it here to be extra safe
+        return ERR_INVALID_ARG;
+    }
+    
+    *int_time_ms = VEML7700_INT_TIME_MS[int_idx];
+
+    return ERR_OK;
+
 }
 
 floatsat_err_t VEML7700_TurnOn(VEML7700_handle_t *handle)
@@ -253,9 +273,7 @@ static floatsat_err_t reg_value_to_lux(VEML7700_handle_t *handle, uint16_t reg_v
     uint16_t gain       = handle->gain >> 11;
     uint16_t int_time   = handle->int_time >> 6;
 
-    int int_idx = (int_time <= 0x03) ? handle->int_time :
-                     (int_time == 0x08) ? 0x04 :
-                     (int_time == 0x0C) ? 0x05 : -1;
+    int int_idx = int_time_to_idx(int_time);
                      
     if(int_idx == -1){
         // This should not happen becuase we already validate the parameters at 
@@ -267,4 +285,11 @@ static floatsat_err_t reg_value_to_lux(VEML7700_handle_t *handle, uint16_t reg_v
 
     *out = (float)reg_val * conv_factor;
     return ERR_OK;
+}
+
+static inline int int_time_to_idx(uint16_t int_time)
+{
+    return  (int_time <= 0x03) ? int_time :
+            (int_time == 0x08) ? 0x04 :
+            (int_time == 0x0C) ? 0x05 : -1;
 }

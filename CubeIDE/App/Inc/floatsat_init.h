@@ -41,7 +41,7 @@
 // pass all the handles from main.c to floatsat_init.c
 typedef struct floatsat_periph_t {
     I2C_HandleTypeDef       *imu_i2c;
-    i2c_info_t              light_sensor_i2c;
+    i2c_info_t              light_sensor_i2c[FLOATSAT_LIGHT_SENSOR_AMOUNT];
     UART_HandleTypeDef      *main_uart;
     TIM_HandleTypeDef       *motor_pwm_timer;
     TIM_HandleTypeDef       *encoder_timer;

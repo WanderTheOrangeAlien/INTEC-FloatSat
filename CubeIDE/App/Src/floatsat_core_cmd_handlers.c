@@ -10,7 +10,7 @@ static uint32_t get_sys_cb_flag(const char *name);
 static const char LOG_TAG[] = "CORE";
 
 static const sys_cb_entry_t sys_cb_table[]  = {
-    {CORE_ACTION_PHOTO_CLEANUP, "on_photo_finish"},
+    {CORE_ACTION_PHOTO_SUCCESS, "on_photo_finish"},
     {CORE_ACTION_BRIDGE_ACTIVE, "on_bridge_active"},
     {CORE_ACTION_PHOTO_FAIL,    "on_photo_fail"}
 };

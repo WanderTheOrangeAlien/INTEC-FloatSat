@@ -17,6 +17,12 @@ floatsat_err_t Core_EditPhoto(floatsat_core_t *handle, photo_info_t *photo, uint
 floatsat_err_t Core_ResetPhotos(floatsat_core_t *handle);
 floatsat_err_t Core_RemovePhoto(floatsat_core_t *handle, uint8_t index);
 
+floatsat_err_t Core_UpdateMission_Photo(floatsat_core_t *handle);
+floatsat_err_t Core_UpdatePhotoActions(floatsat_core_t *handle);
+void Core_OnPhotoSuccess(floatsat_core_t *handle);
+void Core_OnPhotoFail(floatsat_core_t *handle);
+
+
 floatsat_err_t Core_ReadIMU(floatsat_core_t *handle, uint32_t flags);
 floatsat_err_t Core_IMUCalibrate(floatsat_core_t *handle, uint32_t flags);
 floatsat_err_t Core_IMUCalibrate_Gyro(floatsat_core_t *handle);

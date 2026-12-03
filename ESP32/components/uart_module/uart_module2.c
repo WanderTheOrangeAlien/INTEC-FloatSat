@@ -13,6 +13,8 @@ static void on_packet_rx_complete(uart_module_handle_t *handle, size_t start, si
 static const char *uart_event_type_to_str(uart_event_type_t event_type);
 
 
+static void print_hex(uint8_t *buffer, size_t len);
+
 static const char LOG_TAG[] = "UART";
 
 static debug_buffer_t dbg_buffer = {
@@ -49,7 +51,7 @@ esp_err_t UART_Init(uart_module_handle_t *handle)
     
     ESP_ERROR_CHECK(uart_param_config(config->uart_port_num, &config->uart_config));
 
-    ESP_ERROR_CHECK(uart_set_pin(config->uart_port_num, 5, 4,
+    ESP_ERROR_CHECK(uart_set_pin(config->uart_port_num, config->pin_tx, config->pin_rx,
                         UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE,
                         UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE ));
     gpio_pullup_en(config->pin_rx);
@@ -378,5 +380,13 @@ static const char *uart_event_type_to_str(uart_event_type_t event_type)
 
 }
 
+
+static void print_hex(uint8_t *buffer, size_t len)
+{
+    for (size_t i = 0; i < len; i++)
+    {
+        printf("%02X ",buffer[i]);
+    }
+}
 
 #endif

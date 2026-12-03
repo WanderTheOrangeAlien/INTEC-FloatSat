@@ -41,7 +41,7 @@ class SunchaserState(IntEnum): # MISSION_STATE_SUN_* in CubeIDE/App/Inc/floatsat
     LOST = 3
 
 
-LIGHT_SENSOR_AMOUNT = 3         # FLOATSAT_LIGHT_SENSOR_AMOUNT in Shared/floatsat_defs.h
+LIGHT_SENSOR_AMOUNT = 2         # FLOATSAT_LIGHT_SENSOR_AMOUNT in Shared/floatsat_defs.h
 
 
 class Vec3(NamedTuple):
@@ -112,9 +112,10 @@ class RtcDebug:                 # telemetry_packet_debug_t with debug_id = RTC
 class LightDebug:               # telemetry_packet_debug_t with debug_id = LIGHT
     timestamp: int
     readings: tuple[float, ...] # LIGHT_SENSOR_AMOUNT values, indexed by LIGHT_SENSOR_IDX_*
+    theta: float
     e_light: float
     delta_theta: float
-    new_theta: float
+    new_theta_ref: float
 
 
 @dataclass(frozen=True)
@@ -159,7 +160,7 @@ _DEBUG_HEADER = struct.Struct("<BB")     # type, debug_id
 _IMU = struct.Struct("<Q9f")              # IMU_data_t: timestamp, accel, gyro, mag
 _CONTROL = struct.Struct("<Q6f")         # control_data_t: timestamp, angle, angle_ref, w, w_ref, pwm_out, rw_speed
 _RTC = struct.Struct("<Q3B")             # floatsat_time_t: timestamp, hours, minutes, seconds
-_LIGHT = struct.Struct(f"<Q{LIGHT_SENSOR_AMOUNT}f3f")  # light_control_data_t: timestamp, readings, e_light, delta_theta, new_theta
+_LIGHT = struct.Struct(f"<Q{LIGHT_SENSOR_AMOUNT}f4f")  # light_control_data_t: timestamp, readings, theta, e_light, delta_theta, new_theta_ref
 
 
 # Camera packets have no end marker. The chunk header is followed by `len`

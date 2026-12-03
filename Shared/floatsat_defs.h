@@ -6,7 +6,7 @@
 #define FLOATSAT_UART_NUM       6
 #define FLOATSAT_TIMER_NUM      14
 
-#define FLOATSAT_LIGHT_SENSOR_AMOUNT    3
+#define FLOATSAT_LIGHT_SENSOR_AMOUNT    2
 
 #define TRACE   1
 

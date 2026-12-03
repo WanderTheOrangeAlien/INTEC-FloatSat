@@ -77,28 +77,33 @@ static VEML7700_handle_t veml7700_arr[FLOATSAT_LIGHT_SENSOR_AMOUNT] = {
         .int_time       = VEML7700_ALS_IT_100MS,
         .persistence    = VEML7700_ALS_PERS_1
     },
+#if (FLOATSAT_LIGHT_SENSOR_AMOUNT > 1)
     {
         .i2c            = {0},
         .gain           = VEML7700_ALS_GAIN_X1_8,
         .int_time       = VEML7700_ALS_IT_100MS,
         .persistence    = VEML7700_ALS_PERS_1
     },
-    {
-        .i2c            = {0},
-        .gain           = VEML7700_ALS_GAIN_X1_8,
-        .int_time       = VEML7700_ALS_IT_100MS,
-        .persistence    = VEML7700_ALS_PERS_1
-    },
+#endif
 };
+
+#ifdef LIGHT_SENSOR_USE_MULTIPLEXER
 
 static TCA9548_handle_t multiplexer = {
     .dev_address = FLOATSAT_MULTIPLEXER_ADDR,
     .current_channel = 0U
 };
+#endif
 
 static light_sensor_handle_t light_sensor = {
+#ifdef LIGHT_SENSOR_USE_MULTIPLEXER
     .multiplexer    = &multiplexer,
-    .sensors        = {&veml7700_arr[0], &veml7700_arr[1], &veml7700_arr[2]}
+#endif
+    .sensors        = { &veml7700_arr[0], 
+#if (FLOATSAT_LIGHT_SENSOR_AMOUNT > 1)
+                        &veml7700_arr[1]
+#endif
+                    }
 };
 
 
@@ -185,7 +190,7 @@ floatsat_err_t FloatSat_Init(const floatsat_periph_t *periph,
         return ERR_INVALID_ARG;
     }
     
-    if(periph->imu_i2c == periph->light_sensor_i2c.periph){
+    if(periph->imu_i2c == periph->light_sensor_i2c[0].periph){
         return ERR_INVALID_ARG;
     }
 
@@ -222,16 +227,16 @@ floatsat_err_t FloatSat_Init(const floatsat_periph_t *periph,
     IMU_handle.i2c_gpio_peirh       = periph->i2c_gpio;
 
     ret = IMU_Init(&IMU_handle);
-    LOG_ON_ERR(ret, LOG_TAG, "Error initializaing IMU. Error code: 0x%04x",ret);
+    LOG_ON_ERR(ret, ret, LOG_TAG, "Error initializaing IMU. Error code: 0x%04x",ret);
     
     ret = IMU_CheckParams(&IMU_handle); // Test for proper initialization
-    LOG_ON_ERR(ret, LOG_TAG, "Error verifying IMU registers. Error code: 0x%04x",ret);
+    LOG_ON_ERR(ret, ret, LOG_TAG, "Error verifying IMU registers. Error code: 0x%04x",ret);
     update_init_flag(ret, &init_mask, INIT_FLAG_IMU);
 
     
     /* ------------------------------ Madwick ------------------------------ */
     // LOG_ON_ERR(Madgwick_Init(&madgwick_filter),err ,ret,
-    //     LOG_TAG, "Errorr initializing Madgwick filter. Error code: 0x%04x",ret);
+    //     ret, LOG_TAG, "Errorr initializing Madgwick filter. Error code: 0x%04x",ret);
 
     /* ----------------------------- Motor ----------------------------- */
     motor_handle.pwm_timer                  = periph->motor_pwm_timer;
@@ -239,55 +244,57 @@ floatsat_err_t FloatSat_Init(const floatsat_periph_t *periph,
     motor_handle.encoder_sampling_timer     = periph->encoder_sampling_timer;
     motor_handle.encoder_sampling_period_ms = constants->encoder_sampling_period_ms;
     ret = Motor_Init(&motor_handle);
-    LOG_ON_ERR(ret, LOG_TAG, "Errorr initializing motor controller. Error code: 0x%04x",ret);
+    LOG_ON_ERR(ret, ret, LOG_TAG, "Errorr initializing motor controller. Error code: 0x%04x",ret);
     update_init_flag(ret, &init_mask, INIT_FLAG_MOTOR);
 
     /* ----------------------------- Control ----------------------------- */
     ret = Control_Init(&control_handle);
-    LOG_ON_ERR(ret, LOG_TAG, "Error initializing control. Error code: 0x%04x", ret);
+    LOG_ON_ERR(ret, ret, LOG_TAG, "Error initializing control. Error code: 0x%04x", ret);
     update_init_flag(ret, &init_mask, INIT_FLAG_CONTROL);
 
     /* ----------------------------- Telemetry ----------------------------- */
     telemetry_handle.uart = periph->main_uart;
     ret = Telemetry_Init(&telemetry_handle);
-    LOG_ON_ERR(ret, LOG_TAG, "Error initializing telemetry. Error code: 0x%04x", ret);
+    LOG_ON_ERR(ret, ret, LOG_TAG, "Error initializing telemetry. Error code: 0x%04x", ret);
     update_init_flag(ret, &init_mask, INIT_FLAG_TELEMETRY);
 
     /* ----------------------------- Telecommand ----------------------------- */
     cmd_manager.uart = periph->main_uart;
     ret = CmdManager_Init(&cmd_manager);
-    LOG_ON_ERR(ret, LOG_TAG, "Error initializing telecomand manager. Error code: 0x%04x", ret);
+    LOG_ON_ERR(ret, ret, LOG_TAG, "Error initializing telecomand manager. Error code: 0x%04x", ret);
     update_init_flag(ret, &init_mask, INIT_FLAG_TELECOMMAND);
 
     /* ----------------------------- Light Sensor----------------------------- */
     for (size_t i = 0; i < FLOATSAT_LIGHT_SENSOR_AMOUNT; i++)
     {
-        veml7700_arr[i].i2c = periph->light_sensor_i2c;
+        veml7700_arr[i].i2c = periph->light_sensor_i2c[i];
     }
+#ifdef LIGHT_SENSOR_USE_MULTIPLEXER
     multiplexer.i2c = periph->light_sensor_i2c;
+#endif
 
     base_pri = __get_BASEPRI();
 
     ret = LightSensor_Init(&light_sensor);
-    LOG_ON_ERR(ret, LOG_TAG, "Error initializing light sensors. Error code: 0x%04x", ret);
+    LOG_ON_ERR(ret, ret, LOG_TAG, "Error initializing light sensors. Error code: 0x%04x", ret);
     update_init_flag(ret, &init_mask, INIT_FLAG_TELECOMMAND);
 
     /* ----------------------------- Core ----------------------------- */
     core_handle.status_leds = periph->status_leds;
     ret = Core_Init(&core_handle);
-    LOG_ON_ERR(ret, LOG_TAG, "Error initializing Supervisor (aka Core). Error code: 0x%04x", ret);
+    LOG_ON_ERR(ret, ret, LOG_TAG, "Error initializing Supervisor (aka Core). Error code: 0x%04x", ret);
     update_init_flag(ret, &init_mask, INIT_FLAG_CORE);
 
     /* ------------------------------ RTC ------------------------------ */
     rtc_handle.rtc = periph->rtc;
     ret = RTC_Init(&rtc_handle);
-    LOG_ON_ERR(ret, LOG_TAG,"Error initializing RTC");
+    LOG_ON_ERR(ret, ret, LOG_TAG,"Error initializing RTC");
     update_init_flag(ret, &init_mask, INIT_FLAG_RTC);
 
 
     /* ----------------------------- Utility ----------------------------- */
     ret = Util_Init(periph->microsec_timer);
-    LOG_ON_ERR(ret, LOG_TAG, "Error initializing utilities. Error code: 0x%04x", ret);
+    LOG_ON_ERR(ret, ret, LOG_TAG, "Error initializing utilities. Error code: 0x%04x", ret);
     update_init_flag(ret, &init_mask, INIT_FLAG_UTILITY);
 
     xTraceEnable(TRC_START);

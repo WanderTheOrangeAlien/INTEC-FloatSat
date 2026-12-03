@@ -70,6 +70,7 @@ static uart_module_handle_t uart_handle = {
             .parity         = UART_PARITY_DISABLE,
             .stop_bits      = UART_STOP_BITS_1,
             .flow_ctrl      = UART_HW_FLOWCTRL_DISABLE,
+            .source_clk     = UART_SCLK_DEFAULT
         }
     }
 };
@@ -363,6 +364,7 @@ void app_main(void)
     ESP_ERROR_CHECK(Websocket_Init(&ws_handle));
 
     Websocket_WaitForClient(&ws_handle, portMAX_DELAY);
+    ESP_LOGI(LOG_TAG, "Sending command: sys --invoke-cb on_bridge_active");
 
     initialized = true;
     UART_SendFloatsatCmd(&uart_handle, "sys --invoke-cb on_bridge_active");

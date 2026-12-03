@@ -134,6 +134,7 @@ void Task_ControlFn(void *args)
         
         telemetry_packet_fast_t packet = {
             .orientation    = handle->current_orientation,
+            .yaw            = handle->control_vars->theta,
             .angular_vel    = imu_data.gyro.z * RADS_TO_DEG,
             .rw_speed       = handle->motor->current_speed, // In rev/s
             .theta_ref      = handle->g_control_config->target_angle
@@ -365,6 +366,9 @@ static floatsat_err_t Control_EstimateOrientation(control_handle_t *handle, IMU_
             .z = temp.array[3],
         };
 
+        handle->control_vars->theta = 
+            atan2f(handle->current_orientation.y, handle->current_orientation.x) * (180.0f / (float)M_PI );
+
 #endif
 
     
@@ -390,7 +394,7 @@ static floatsat_err_t Control_ComputeOutput(
     control_vars_t *v = handle->control_vars;
 
     v->w = imu_data->gyro.z * (RADS_TO_DEG);
-    v->theta   = atan2f(handle->current_orientation.y, handle->current_orientation.x) * (180.0f / (float)M_PI );
+    v->theta = atan2f(handle->current_orientation.y, handle->current_orientation.x) * (180.0f / (float)M_PI );
     
     if(handle->g_control_config->control_variable == CONTROL_VAR_ANGLE){
 

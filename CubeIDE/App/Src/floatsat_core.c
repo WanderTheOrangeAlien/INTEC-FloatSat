@@ -12,8 +12,9 @@ static floatsat_err_t Core_ChangeMission(floatsat_core_t *handle);
 static floatsat_err_t Core_Mission_Playground(floatsat_core_t *handle);
 static floatsat_err_t Core_Mission_Sunchaser(floatsat_core_t *handle);
 static bool is_light_acquired(float e_light, float min_delta, uint32_t dt_ms, uint32_t min_stable_time);
-static bool light_detected(float S[3], float threshold);
+static bool light_detected(float S[FLOATSAT_LIGHT_SENSOR_AMOUNT], float threshold);
 static floatsat_err_t Core_OnLightAcquired(floatsat_core_t *handle);
+static floatsat_err_t Core_OnLightLost(floatsat_core_t *handle);
 
 
 static floatsat_err_t Core_Update(floatsat_core_t *handle);
@@ -23,16 +24,7 @@ static floatsat_err_t Core_UpdateStatusLeds(floatsat_core_t *handle);
 static floatsat_err_t Core_SendDebug(floatsat_core_t *handle);
 static floatsat_err_t Core_SendTelemetry(floatsat_core_t *handle);
 
-static floatsat_err_t Core_UpdatePhotoAlarm(floatsat_core_t *handle);
-static void Core_OnPhotoAlarm(rtc_handle_t *rtc);
-static void Core_OnPhotoFinish(floatsat_core_t *handle);
-static void Core_OnPhotoFail(floatsat_core_t *handle);
-static floatsat_err_t get_next_photo_index(const floatsat_core_t *handle, int *index);
-
-static floatsat_err_t Core_TakePhoto(floatsat_core_t *handle);
-
 static void Core_BlinkLED(gpio_info_t *led, uint32_t blink_time_ms);
-
 
 
 static const char LOG_TAG[] = "CORE";
@@ -53,6 +45,7 @@ floatsat_err_t Core_Init(floatsat_core_t *handle)
     GOTO_ON_ERR(DataBus_InitReader(handle->data_bus_reader), err, ret);
 
     handle->photo_deadline_tick = portMAX_DELAY;
+    LightSensor_GetSampleTime(handle->light_sensor, &handle->light_sample_time_ms);
 
     LOGI(LOG_TAG,"Initialization succesful");
     return ERR_OK;
@@ -112,20 +105,12 @@ static floatsat_err_t Core_Update(floatsat_core_t *handle)
     switch (handle->current_mission)
     {
     case MISSION_ID_PHOTO:
-        // The mission is handled asynchronously.    
-
-        // Check for timeout
-        if(handle->mission_state == MISSION_STATE_PHOTO_BUSY &&
-            xTaskGetTickCount() > handle->photo_deadline_tick)
-        {
-            LOGE(LOG_TAG,"Photo timeout exceeded");
-            handle->photo_deadline_tick = portMAX_DELAY;
-            Core_OnPhotoFail(handle);
-        }
+        LOG_ON_ERR(Core_UpdateMission_Photo(handle), ret,
+            LOG_TAG, "Error in mission update: PHOTO. ret = 0x%04x", ret);
         break;
     
     case MISSION_ID_SUNCHASER:
-        LOG_ON_ERR(Core_Mission_Sunchaser(handle),
+        LOG_ON_ERR(Core_Mission_Sunchaser(handle), ret,
             LOG_TAG, "Error in mission update: SUNCHASER. ret = 0x%04x", ret);
 
     default:
@@ -149,34 +134,11 @@ static floatsat_err_t Core_UpdateActions(floatsat_core_t *handle)
     }
     floatsat_err_t ret = ERR_OK;
 
+    GOTO_ON_ERR(Core_UpdatePhotoActions(handle), err, ret);
+
     if(handle->action_flags & CORE_ACTION_UPDATE_DEBUG){
         GOTO_ON_ERR(Core_DebugUpdate(handle), err, ret);
         handle->action_flags &= (uint32_t)~(CORE_ACTION_UPDATE_DEBUG);
-    }
-
-    if(handle->action_flags & CORE_ACTION_UPDATE_PHOTO_ALARM){
-        GOTO_ON_ERR(Core_UpdatePhotoAlarm(handle), err, ret);
-        handle->action_flags &= (uint32_t)~CORE_ACTION_UPDATE_PHOTO_ALARM;
-    }
-
-    if(handle->action_flags & CORE_ACTION_SET_PHOTO_ALARM){
-        GOTO_ON_ERR(RTC_SetAlarm(handle->rtc, &handle->next_photo.time, 0U, Core_OnPhotoAlarm, handle), err, ret);
-        LOGI(LOG_TAG,"Create new alarm at %02u:%02u:%02u",
-            handle->next_photo.time.hours,
-            handle->next_photo.time.minutes,
-            handle->next_photo.time.seconds);
-        handle->action_flags &= (uint32_t)~CORE_ACTION_SET_PHOTO_ALARM;
-    }
-
-
-    if(handle->action_flags & CORE_ACTION_PHOTO_CLEANUP){
-        Core_OnPhotoFinish(handle);
-        handle->action_flags &= (uint32_t)~CORE_ACTION_PHOTO_CLEANUP;
-    }
-
-    if(handle->action_flags & CORE_ACTION_PHOTO_FAIL){
-        Core_OnPhotoFail(handle);
-        handle->action_flags &= (uint32_t)~CORE_ACTION_PHOTO_FAIL;
     }
 
     if(handle->action_flags & CORE_ACTION_BRIDGE_ACTIVE){
@@ -186,10 +148,6 @@ static floatsat_err_t Core_UpdateActions(floatsat_core_t *handle)
 
     }
 
-     if(handle->action_flags & CORE_ACTION_TAKE_PHOTO){
-        Core_TakePhoto(handle);
-        handle->action_flags &= (uint32_t)~CORE_ACTION_TAKE_PHOTO;
-    }
 
     if(handle->action_flags & CORE_ACTION_CHANGE_MISSION){
         // Attempt mission change
@@ -311,11 +269,11 @@ static floatsat_err_t Core_SendDebug(floatsat_core_t *handle)
 
         // Packet is set by Core_Mission_Sunchaser when state == MISSION_STATE_SUN_ACQUIRE
         // Otherwise, zero it out
-        if(handle->mission_state != MISSION_STATE_SUN_ACQUIRE){
-            memset(&handle->current_debug_packet, 0, sizeof(telemetry_packet_debug_t));
-            handle->current_debug_packet.type       = PACKET_TYPE_DEBUG;
-            handle->current_debug_packet.debug_id   = DEBUG_PACKET_ID_LIGHT;
-        }
+//        if(handle->mission_state != MISSION_STATE_SUN_ACQUIRE){
+//            memset(&handle->current_debug_packet, 0, sizeof(telemetry_packet_debug_t));
+//            handle->current_debug_packet.type       = PACKET_TYPE_DEBUG;
+//            handle->current_debug_packet.debug_id   = DEBUG_PACKET_ID_LIGHT;
+//        }
         Telemetry_AddDebug(handle->telementry_handle, &handle->current_debug_packet);
         break;
         
@@ -327,180 +285,6 @@ static floatsat_err_t Core_SendDebug(floatsat_core_t *handle)
 
     return ERR_OK;
 }
-
-#pragma endregion
-
-#pragma region PHOTO
-
-/// @brief Check the photo instruction array and set a new alarm if required
-/// @param handle 
-/// @return 
-static floatsat_err_t Core_UpdatePhotoAlarm(floatsat_core_t *handle)
-{
-    if(!handle){
-        return ERR_INVALID_ARG;
-    }
-    floatsat_err_t ret = ERR_OK;
-
-    int next_photo_index;
-    GOTO_ON_ERR(get_next_photo_index(handle, &next_photo_index), err, ret);
-
-    if(next_photo_index == -1){
-        LOGI(LOG_TAG,"No alarm updates required");
-        return ERR_OK;
-    }
-
-    // Do not modify the photo instruction if it is being executed
-    if(handle->mission_state == MISSION_STATE_PHOTO_BUSY){
-        ret = ERR_RESOURCE_BUSY;
-        goto err;
-    }
-
-    handle->next_photo_idx = (uint8_t)next_photo_index;
-    handle->next_photo = handle->photo_arr[next_photo_index];
-
-    // The floatsat needs several seconds to reach the photo position, so we set the alarm a few seconds before scheduled
-    floatsat_time_t alarm_time;
-    GOTO_ON_ERR(
-        Time_SubtractSeconds(&handle->next_photo.time, 
-                            CORE_PHOTO_PREPARATION_TIME_S,
-                            &alarm_time),
-        err,ret);
-
-    RTC_SetAlarm(handle->rtc, &alarm_time, 0U, 
-                 &Core_OnPhotoAlarm, (void*)handle);
-    handle->next_photo_is_async = false;
-
-    LOGI(LOG_TAG, "Created new alarm at %02u:%02u:%02u",
-        alarm_time.hours, alarm_time.minutes, alarm_time.seconds);
-
-    return ERR_OK;
-
-err:
-    LOGE(LOG_TAG,"Error: Error updating the alarm. Error code 0x%04x",ret);
-    return ret;
-}
-
-/// @brief Get the index of the next photo to take (The closest in time from now)
-/// @param handle 
-/// @param index 
-/// @return 
-static floatsat_err_t get_next_photo_index(const floatsat_core_t *handle, int *index)
-{
-    if(!handle || !index){
-        return ERR_INVALID_ARG;
-    }
-
-    floatsat_time_t now;
-    floatsat_err_t ret = RTC_GetTimeDate(handle->rtc, &now, NULL);
-    if(ret != ERR_OK){
-        return ret;
-    }
-    
-    int next_photo_index = -1;
-    int min_delta = INT32_MAX, delta = 0;
-    for (size_t i = 0; i < handle->photo_arr_len; i++)
-    {
-
-        delta = Time_Delta(&handle->photo_arr[i].time, &now);
-        if(delta < 0){
-            continue;
-        }
-        if(delta < min_delta){
-            min_delta = delta;
-            next_photo_index = (int)i;
-        }
-    }
-    
-    *index = next_photo_index;
-
-    return ERR_OK;
-}
-
-
-static void Core_OnPhotoAlarm(rtc_handle_t *rtc)
-{
-    floatsat_core_t *handle = (floatsat_core_t*)rtc->ctx;
-    
-    // RTC and telemetry functions are not ISR safe, becuase they use non-ISR freeRTOS functions
-    // To work around this, we raise a lazy action flag so that the Core calls the corresponding function
-    // duirng its behavior update
-
-    switch (handle->mission_state)
-    {
-    case MISSION_STATE_PHOTO_IDLE:
-        handle->g_control_config->control_variable = CONTROL_VAR_ANGLE;
-        handle->g_control_config->target_angle = handle->next_photo.angle;
-
-        handle->mission_state = MISSION_STATE_PHOTO_MOVING;
-        handle->action_flags |= CORE_ACTION_SET_PHOTO_ALARM;
-        break;
-
-    case MISSION_STATE_PHOTO_MOVING:
-        handle->mission_state = MISSION_STATE_PHOTO_BUSY;
-        handle->action_flags |= CORE_ACTION_TAKE_PHOTO;
-        break;
-    
-    default:
-        break;
-    }
-
-}
-
-static floatsat_err_t Core_TakePhoto(floatsat_core_t *handle)
-{
-    // The state should be BUSY when entering this function
-    if(handle->mission_state != MISSION_STATE_PHOTO_BUSY){
-        LOGE(LOG_TAG,"Tried to take a photo but mission state was not BUSY");
-        return ERR_INVALID_ARG;
-    }
-
-    telemetry_packet_cmd_t cmd = {
-        .type = PACKET_TYPE_CMD,
-        .cmd = {
-            .cmd_id = EXT_CMD_TAKE_PHOTO,
-            .photo_args = {
-                .photo_amount   = handle->next_photo.amount,
-                .yaw            = handle->next_photo.angle,
-                .timestamp      = handle->next_photo.time
-            },
-        },
-    };
-
-    handle->photo_deadline_tick = xTaskGetTickCount() 
-        + pdMS_TO_TICKS(CORE_PHOTO_TIMEOUT_MS) * handle->next_photo.amount;
-        
-    return Telemetry_AddCommand(handle->telementry_handle, &cmd);
-}
-
-static void Core_OnPhotoFinish(floatsat_core_t *handle)
-{
-    handle->mission_state = MISSION_STATE_PHOTO_IDLE;
-    handle->action_flags |= CORE_ACTION_UPDATE_PHOTO_ALARM;
-    LOGI(LOG_TAG,"Photo taken successfully!");
-
-    if(!handle->next_photo_is_async){
-        Core_RemovePhoto(handle, handle->next_photo_idx);
-    }
-    
-    handle->next_photo_is_async = false;
-}
-
-static void Core_OnPhotoFail(floatsat_core_t *handle)
-{
-    handle->mission_state = MISSION_STATE_PHOTO_IDLE;
-    handle->action_flags |= CORE_ACTION_UPDATE_PHOTO_ALARM;
-
-    LOGE(LOG_TAG,"An error ocurred while taking the photo");
-
-    if(!handle->next_photo_is_async){
-        Core_RemovePhoto(handle, handle->next_photo_idx);
-    }
-    
-    handle->next_photo_is_async = false;
-
-}
-
 
 #pragma endregion
 
@@ -582,10 +366,21 @@ static floatsat_err_t Core_Mission_Sunchaser(floatsat_core_t *handle)
         return ERR_INVALID_ARG;
     }
 
+    static uint32_t last_measure_tick = 0U;
+    uint32_t now_ms = HAL_GetTick(); 
+    
+    // Skip if the sample period has not completed
+    if(now_ms < last_measure_tick + handle->light_sample_time_ms)
+    {
+        return ERR_OK;
+    }
+    last_measure_tick = now_ms;
+
     floatsat_err_t ret = ERR_OK;
     control_config_t *control = handle->g_control_config;
 
     static uint32_t last_acquire_check_ms = 0U, light_loss_ms = 0U;
+    float e_light = 0.0f, delta_theta = 0.0f, new_theta = 0.0f;
 
     GOTO_ON_ERR(LightSensor_ReadAll(handle->light_sensor, handle->light_readings), err, ret);
 
@@ -608,6 +403,7 @@ static floatsat_err_t Core_Mission_Sunchaser(floatsat_core_t *handle)
             control->control_variable   = CONTROL_VAR_ANGLE;
             control->target_angle       = control->control_internal->theta;
             taskEXIT_CRITICAL();
+            LOGI(LOG_TAG,"(Sunchaser) State Transition to: ACQUIRE");
         }
         break;
     }
@@ -618,15 +414,17 @@ static floatsat_err_t Core_Mission_Sunchaser(floatsat_core_t *handle)
             handle->mission_state = MISSION_STATE_SUN_LOST;
             last_acquire_check_ms = 0U;
             light_loss_ms = HAL_GetTick();
+            Core_OnLightLost(handle);
+            LOGI(LOG_TAG,"(Sunchaser) State Transition to: LOST");
             break;
         }
 
-        float e_light = 
+        e_light = 
               (handle->light_readings[LIGHT_SENSOR_IDX_RIGHT] - handle->light_readings[LIGHT_SENSOR_IDX_LEFT]) 
             / (handle->light_readings[LIGHT_SENSOR_IDX_RIGHT] + handle->light_readings[LIGHT_SENSOR_IDX_LEFT] + CORE_SUNCHASER_EPSILON);
         
-        float delta_theta = CORE_SUNCHASER_K * e_light;
-        float new_theta = control->target_angle + delta_theta;
+        delta_theta = CORE_SUNCHASER_K * e_light;
+        new_theta = control->target_angle + delta_theta;
 
         taskENTER_CRITICAL();
         control->control_variable   = CONTROL_VAR_ANGLE;
@@ -650,21 +448,6 @@ static floatsat_err_t Core_Mission_Sunchaser(floatsat_core_t *handle)
             Core_OnLightAcquired(handle);
         }
 
-
-        if(handle->debug_id == DEBUG_PACKET_ID_LIGHT){
-            handle->current_debug_packet = (telemetry_packet_debug_t){
-                .type       = PACKET_TYPE_DEBUG,
-                .debug_id   = DEBUG_PACKET_ID_LIGHT,
-                .light_data = {
-                    .e_light        = e_light,
-                    .delta_theta    = delta_theta,
-                    .new_theta      = new_theta,
-                }
-            };
-            memcpy( handle->current_debug_packet.light_data.light_readings, 
-                    handle->light_readings, 
-                    FLOATSAT_LIGHT_SENSOR_AMOUNT * sizeof(float));
-        }
         break;
     }
 
@@ -689,6 +472,26 @@ static floatsat_err_t Core_Mission_Sunchaser(floatsat_core_t *handle)
     default:
         break;
     }
+
+    // Debug packet
+    if(handle->debug_id == DEBUG_PACKET_ID_LIGHT){
+        handle->current_debug_packet = (telemetry_packet_debug_t){
+            .type       = PACKET_TYPE_DEBUG,
+            .debug_id   = DEBUG_PACKET_ID_LIGHT,
+            .timestamp  = HAL_GetTick(),
+            .light_data = {
+                .e_light        = e_light,
+                .delta_theta    = delta_theta,
+                .new_theta_ref  = new_theta,
+                .theta          = handle->g_control_config->control_internal->theta
+            }
+        };
+        // Copy the sensor readings
+        memcpy( handle->current_debug_packet.light_data.light_readings, 
+                    handle->light_readings, 
+                    FLOATSAT_LIGHT_SENSOR_AMOUNT * sizeof(float));
+        }
+
 
     return ERR_OK;
 err:
@@ -717,9 +520,16 @@ static bool is_light_acquired(float e_light, float min_delta, uint32_t dt_ms, ui
     return false;
 }
 
-static bool light_detected(float S[3], float threshold)
+static bool light_detected(float S[FLOATSAT_LIGHT_SENSOR_AMOUNT], float threshold)
 {
-    return (S[0] + S[2] + S[2] >= threshold);
+    float sum = 0.0f;
+
+    for (size_t i = 0; i < FLOATSAT_LIGHT_SENSOR_AMOUNT; i++)
+    {
+        sum += S[i];
+    }
+
+    return (sum >= threshold);
 }
 
 static floatsat_err_t Core_OnLightAcquired(floatsat_core_t *handle)
@@ -728,6 +538,22 @@ static floatsat_err_t Core_OnLightAcquired(floatsat_core_t *handle)
         return ERR_INVALID_ARG;
     }
     // Turn on a LED and send an indicator to telemetry (could be on the slow telemetry packet)
+    HAL_GPIO_WritePin(  handle->status_leds.led_green.port, 
+                        handle->status_leds.led_green.gpio_num,
+                        GPIO_PIN_SET);
+
+    return ERR_OK;
+}
+
+static floatsat_err_t Core_OnLightLost(floatsat_core_t *handle)
+{
+    if(!handle){
+        return ERR_INVALID_ARG;
+    }
+
+    HAL_GPIO_WritePin(  handle->status_leds.led_green.port, 
+                        handle->status_leds.led_green.gpio_num,
+                        GPIO_PIN_RESET);
 
     return ERR_OK;
 }
@@ -794,9 +620,13 @@ static floatsat_err_t Core_HandleCmd(floatsat_core_t *handle, floatsat_cmd_t *cm
             break;
 
         case CMD_ID_PHOTO_TAKE:
+            if(handle->mission_state != MISSION_STATE_PHOTO_IDLE){
+                LOGE(LOG_TAG, "Error: Cannot take photo because FloatSat is currently servicing an scheduled one");
+                return ERR_INVALID_STATE;
+            }
             handle->next_photo_is_async = true;
             handle->mission_state = MISSION_STATE_PHOTO_BUSY;
-            GOTO_ON_ERR(Core_TakePhoto(handle), err, ret);
+            handle->action_flags |= CORE_ACTION_TAKE_PHOTO;
             break;
 
         case CMD_ID_IMU_READ: {

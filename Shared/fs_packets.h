@@ -27,6 +27,7 @@
 
 typedef struct __attribute__((packed)) telemetry_packet_fast_t {
     Vec3_t orientation;
+    float yaw;
     float angular_vel;
     float rw_speed;
     float theta_ref;

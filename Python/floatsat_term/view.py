@@ -79,9 +79,10 @@ def show_packet(console: Console, packet):
             console.status(ROW_LIGHT,
                            f"({packet.timestamp}) light "
                            f"[{readings}]  "
+                           f"theta {packet.theta:>7.4f}  "
                            f"e {packet.e_light:>7.4f}  "
                            f"d_theta {packet.delta_theta:>7.4f}  "
-                           f"new_theta {packet.new_theta:>8.2f}")
+                           f"new_theta_ref {packet.new_theta_ref:>8.2f}")
 
         case RtcDebug():
             console.status(ROW_RTC,
