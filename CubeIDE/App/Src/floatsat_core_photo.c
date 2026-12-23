@@ -44,10 +44,13 @@ floatsat_err_t Core_UpdateMission_Photo(floatsat_core_t *handle)
     if(!handle){
         return ERR_INVALID_ARG;
     }
+
+    TickType_t now_tick = xTaskGetTickCount();
+
     if(handle->mission_state == MISSION_STATE_PHOTO_BUSY &&
-        xTaskGetTickCount() > handle->photo_deadline_tick)
+        now_tick > handle->photo_deadline_tick)
     {
-        LOGE(LOG_TAG,"Photo timeout exceeded");
+        LOGE(LOG_TAG,"Photo timeout exceeded (Tick = %u, Deadline = %u)",xTaskGetTickCount(), handle->photo_deadline_tick);
         handle->photo_deadline_tick = portMAX_DELAY;
         Core_OnPhotoFail(handle);
     }
@@ -79,8 +82,13 @@ floatsat_err_t Core_UpdatePhotoActions(floatsat_core_t *handle)
     }
 
     if(handle->action_flags & CORE_ACTION_PHOTO_FAIL){
-        Core_OnPhotoSuccess(handle);
+        Core_OnPhotoFail(handle);
         handle->action_flags &= (uint32_t)~CORE_ACTION_PHOTO_FAIL;
+    }
+
+    if(handle->action_flags & CORE_ACTION_RESET_PHOTOS){
+        Core_ResetPhotos(handle);
+        handle->action_flags &= (uint32_t)~CORE_ACTION_RESET_PHOTOS;
     }
 
     return ERR_OK;
@@ -191,8 +199,10 @@ static floatsat_err_t Core_TakePhoto(floatsat_core_t *handle)
         },
     };
 
-    handle->photo_deadline_tick = xTaskGetTickCount() 
-        + pdMS_TO_TICKS(CORE_PHOTO_TIMEOUT_MS) * handle->next_photo.amount;
+    TickType_t now_tick = xTaskGetTickCount();
+
+    handle->photo_deadline_tick =  now_tick +
+     (pdMS_TO_TICKS(CORE_PHOTO_TIMEOUT_MS) * handle->next_photo.amount);
         
     return Telemetry_AddCommand(handle->telementry_handle, &cmd);
 }
@@ -212,6 +222,7 @@ void Core_OnPhotoSuccess(floatsat_core_t *handle)
     }
     
     handle->next_photo_is_async = false;
+    handle->photo_deadline_tick = portMAX_DELAY;
 }
 
 void Core_OnPhotoFail(floatsat_core_t *handle)

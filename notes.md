@@ -96,3 +96,11 @@ This section is just a few notes on strange bugs I found
 7. **The ESP32 entered a desynchronized state after the STM32 resets**: The problem was the `uart_flush_input` function when handling packet errors. This discarded bytes in an unpredictable manner and cut the packet contents. Removing this function led to sometimes more errors, but the ESP32 entered the de-sync state less frequenctly.  
 8. **The ESP32 Parser was a mess**: The ACTUAL problem was that the the parser was really messy and did not have proper error handling. UART FIFO filled pretty quickly
 with a single console log, which made `uart_read_bytes` don't give the stream in order. Also, there was a bug in the info pakcet chunk parsing. These triggered the de-sync. I re-implemented the parsing logic by reading all available bytes first and then parsing the received buffer instead of reading the bytes in chunks. Also, I added end markers to every packet so there was a proper way to tell when a packet starts and ends, so that the parser can recover from a de-sync
+
+10. **Sending an image fails**: The problem was that the Websocket queue that `httpd_ws_send_data_async` uses fills quickly and adding a new frame silently fails. For some reason the function does not return an error when this happens. The docuemntation says that the function returns immediately. I assume this is a bug in the ESP IDF! Solution: Enable the option CONFIG_HTTPD_QUEUE_WORK_BLOCKING. TODO: Test if a newer version of the IDF has this bug fixed. For example, 6.0.3 (currently we have 6.0.1) 
+
+## UNSOLVED
+
+9. **The STM32 crashes when a command is sent**: (*NOT SOLVED*) When the IMU is disconnected, the I2C timeouts make 
+the control  task take much more time than usual, effectively starving any other lower priority tasks.
+

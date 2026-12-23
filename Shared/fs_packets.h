@@ -41,6 +41,7 @@ typedef struct __attribute__((packed)) telemetry_packet_slow_t {
     uint8_t                     sunchaser_state;
     float                       light_r;
     float                       light_l;
+    floatsat_time_t             rtc_time;
     uint16_t end_marker;
     // TODO: Add Subsystem health indicators
 

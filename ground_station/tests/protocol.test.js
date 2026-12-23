@@ -88,6 +88,38 @@ function buildExtendedPacket(ts, yawDeg, mission, kTheta, kP, kI, sunState, ligh
   return u8;
 }
 
+// EXTENDED actual (66 B): FAST con yaw (39 B) + slow con rtc_time (25 B) + marcador (2 B)
+function buildExtendedRtcPacket(h, m, s) {
+  const u8 = new Uint8Array(66);
+  const legacy = hexToView('01d007000000000000cdcc4cbecdcccc3d00002a420000b4429a99993f0000c84100003442feca009a99b93f0ad7a33db81e053f02008009440000a043feca');
+  u8.set(new Uint8Array(legacy.buffer).subarray(0, 61), 0);
+  u8.set([h, m, s, 0xFE, 0xCA], 61);
+  return u8;
+}
+
+function testExtendedRtcTime() {
+  const bytes = buildExtendedRtcPacket(23, 5, 59);
+  const pkt = Protocol.parseFloatSatPacket(new DataView(bytes.buffer));
+  assert.deepStrictEqual(pkt.slow.rtc_time, { hours: 23, minutes: 5, seconds: 59 });
+  assert(Math.abs(pkt.yaw - 90.0) < 0.1);
+  assert.strictEqual(pkt.slow.light_l, 320);
+
+  // Dos tramas seguidas, byte a byte: ninguna debe perder la sincronización
+  const stream = new Protocol.PacketStreamBuffer();
+  const decoded = [];
+  [bytes, buildExtendedRtcPacket(0, 0, 0)].forEach(function (frame) {
+    frame.forEach(function (b) {
+      stream.push(new Uint8Array([b]));
+      stream.drain((p) => decoded.push(p));
+    });
+  });
+  assert.strictEqual(decoded.length, 2);
+  assert.deepStrictEqual(decoded[1].slow.rtc_time, { hours: 0, minutes: 0, seconds: 0 });
+  assert.strictEqual(stream.discardedBytes, 0);
+}
+
+testExtendedRtcTime();
+
 function buildInfoPackets(text) {
   const bytes = new TextEncoder().encode(text);
   const chunkSize = 32;
@@ -140,7 +172,7 @@ function testRealFirmwarePacketsAndStreamBuffer() {
   assert(Math.abs(fast.yaw - (-60.0)) < 0.01);
   assert(Math.abs(fast.theta_ref - 30.0) < 0.01);
 
-  // 2. Real 59 B EXTENDED
+  // 2. EXTENDED heredado de 59 B (sin yaw ni rtc_time)
   const extBytes = buildExtendedPacket(2000, 135.0, 1, -0.5, -0.012, -0.005, 2, 120.5, 98.25);
   const ext = Protocol.parseFloatSatPacket(new DataView(extBytes.buffer));
   assert.strictEqual(ext.type, 'EXTENDED');

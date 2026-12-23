@@ -9,7 +9,16 @@
 
   const Config = root.FloatSat.Config;
 
+  // Formato de Core_PrintPhotoInfo (CubeIDE/App/Src/floatsat_core_cmd_handlers.c): "hh:mm:ss | ángulo | cantidad"
+  const PHOTO_HEADER_RE = /Time\s*\|\s*Angle\s*\|\s*Amount/;
+  const PHOTO_ROW_RE = /(\d{2}:\d{2}:\d{2})\s*\|\s*(-?\d+(?:\.\d+)?)\s*\|\s*(\d+)\s*$/;
+
   const ViewM2 = {
+    photoList: null,        // null = aún no consultada al satélite
+    photoLineBuf: '',       // Línea de log todavía incompleta
+    photoInfoTimer: null,
+    photoRefreshTimer: null,
+
     // Habilita comandos photo * únicamente cuando slow.current_mission confirma M2 (allowed_mission_cmds)
     applyGating: function () {
       const State = root.FloatSat.State;
@@ -18,8 +27,13 @@
       const isM2 = State.confirmedMission === Config.MISSION_ID.PHOTO;
 
       document.getElementById('btn-init-mission-m2').disabled = !allowMissionSet || isM2;
-      document.getElementById('btn-send-m2-seq').disabled = !allowPhoto;
+      document.getElementById('btn-add-m2-step').disabled = !allowPhoto;
+      document.getElementById('btn-quick-m2-photo').disabled = !allowPhoto;
+      document.getElementById('btn-refresh-m2-seq').disabled = !allowPhoto;
       document.getElementById('btn-clear-m2-seq').disabled = !allowPhoto;
+
+      // Sin enlace no se puede asegurar que la lista siga vigente
+      if (!State.connected) this.resetPhotoList();
     },
 
     // Actualiza el ángulo de captura desde los presets rápidos
@@ -28,51 +42,126 @@
       document.getElementById('m2-yaw-display-val').textContent = `${deg.toFixed(1)}°`;
     },
 
-    // Añade una fila de maniobra a la tabla local de secuencia
-    addSequenceStep: function () {
+    // Avisa de un dato inválido en el terminal y en pantalla
+    warnInvalid: function (text) {
+      root.FloatSat.UI.Common.logEvent('WARN', text);
+      root.FloatSat.UI.Common.showToast(text);
+    },
+
+    // Programa una foto QUICK_PHOTO_DELAY_S después de la hora RTC del satélite
+    addQuickPhoto: function () {
+      const rtc = root.FloatSat.State.rtcTime;
+      if (!rtc || !root.FloatSat.Link.telemetryAlive) {
+        this.warnInvalid('Foto rápida no enviada: no hay hora RTC actual del satélite.');
+        return;
+      }
+      const total = (rtc.hours * 3600 + rtc.minutes * 60 + rtc.seconds + Config.QUICK_PHOTO_DELAY_S) % 86400;
+      const time = [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
+        .map(function (n) { return String(n).padStart(2, '0'); }).join(':');
+      this.addPhotoInstruction(time);
+    },
+
+    // Valida ángulo, hora y cantidad, y envía photo add directamente al satélite
+    addPhotoInstruction: function (time) {
       const angle = parseFloat(document.getElementById('m2-yaw-input').value);
-      const timeVal = document.getElementById('m2-timing-input').value;
-      if (isNaN(angle) || !(angle > Config.ANGLE_MIN_DEG && angle <= Config.ANGLE_MAX_DEG)) {
-        root.FloatSat.UI.Common.logEvent('WARN', 'Ángulo de foto inválido: el firmware exige (-180, 180].');
+      const amount = Number(document.getElementById('m2-amount-input').value);
+      if (!(angle > Config.ANGLE_MIN_DEG && angle <= Config.ANGLE_MAX_DEG)) {
+        this.warnInvalid('Ángulo de foto inválido: el firmware exige (-180, 180].');
         return;
       }
-      const tbody = document.getElementById('m2-seq-table-body');
-      const count = tbody.children.length + 1;
-
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td style="padding: 6px 8px;" class="text-primary font-bold">#SEQ-0${count}</td>
-        <td style="padding: 6px 8px; text-align: right;">${angle.toFixed(1)}°</td>
-        <td style="padding: 6px 8px; text-align: right;">${timeVal}</td>
-        <td style="padding: 6px 8px; text-align: right;" class="text-outline">PENDIENTE</td>
-      `;
-      tbody.appendChild(tr);
-      root.FloatSat.UI.Common.logEvent('M2', `Paso #${count} agregado: ${angle.toFixed(1)}° a las ${timeVal}`);
+      if (!/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(time)) {
+        this.warnInvalid('Hora de foto inválida: usa el formato HH:MM:SS.');
+        return;
+      }
+      if (!Number.isInteger(amount) || amount < 1 || amount > Config.PHOTO_AMOUNT_MAX) {
+        this.warnInvalid(`Cantidad de fotos inválida: debe ser un entero entre 1 y ${Config.PHOTO_AMOUNT_MAX}.`);
+        return;
+      }
+      if (root.FloatSat.Commands.addPhoto(angle, time, amount)) this.schedulePhotoRefresh();
     },
 
-    // Envía photo reset seguido de cada photo add en la tabla
-    sendSequence: function () {
-      const tbody = document.getElementById('m2-seq-table-body');
-      const rows = tbody.querySelectorAll('tr');
-      if (rows.length === 0) {
-        alert('No hay maniobras programadas en la secuencia.');
-        return;
-      }
-      root.FloatSat.Commands.resetPhotos();
-      rows.forEach(function (r) {
-        const cols = r.querySelectorAll('td');
-        const angle = parseFloat(cols[1].textContent);
-        const time = cols[2].textContent.trim();
-        root.FloatSat.Commands.addPhoto(angle, time, 1);
+    // Consulta la lista poco después de modificarla; varios cambios seguidos generan una sola consulta
+    schedulePhotoRefresh: function () {
+      clearTimeout(this.photoRefreshTimer);
+      this.photoRefreshTimer = setTimeout(() => this.refreshPhotoList(), Config.PHOTO_REFRESH_DELAY_MS);
+    },
+
+    // Solicita la lista al satélite; la tabla se llena al llegar la respuesta de photo -i
+    refreshPhotoList: function () {
+      if (!root.FloatSat.Commands.requestPhotoInfo()) return;
+      clearTimeout(this.photoInfoTimer);
+      this.photoInfoTimer = setTimeout(() => {
+        this.warnInvalid('El satélite no respondió a photo -i.');
+      }, Config.PHOTO_INFO_TIMEOUT_MS);
+    },
+
+    // Envía photo reset y vuelve a consultar la lista
+    clearPhotos: function () {
+      if (!root.FloatSat.Commands.resetPhotos()) return;
+      this.resetPhotoList();
+      this.schedulePhotoRefresh();
+    },
+
+    resetPhotoList: function () {
+      clearTimeout(this.photoInfoTimer);
+      clearTimeout(this.photoRefreshTimer);
+      this.photoList = null;
+      this.photoLineBuf = '';
+      this.renderPhotoList();
+    },
+
+    // Extrae la tabla de photo -i del log del firmware. No trae marca de fin: la cabecera inicia una lista nueva
+    parsePhotoInfo: function (rawText) {
+      const clean = String(rawText).replace(/\x1b\[[0-9;]*m/g, '').replace(/[\x00\x03\r]/g, '');
+      const lines = (this.photoLineBuf + clean).split('\n');
+      this.photoLineBuf = lines.pop().slice(-256);
+
+      let changed = false;
+      lines.forEach((line) => {
+        if (PHOTO_HEADER_RE.test(line)) {
+          clearTimeout(this.photoInfoTimer);
+          this.photoList = [];
+          changed = true;
+          return;
+        }
+        const m = this.photoList && line.match(PHOTO_ROW_RE);
+        if (m) {
+          this.photoList.push({ time: m[1], angle: parseFloat(m[2]), amount: parseInt(m[3], 10) });
+          changed = true;
+        }
       });
-      root.FloatSat.UI.Common.logEvent('M2', 'Secuencia de maniobras cargada en satélite.');
+      if (changed) this.renderPhotoList();
     },
 
-    // Vacía la tabla local y envía photo reset
-    clearSequence: function () {
-      document.getElementById('m2-seq-table-body').innerHTML = '';
-      root.FloatSat.Commands.resetPhotos();
-      root.FloatSat.UI.Common.logEvent('M2', 'Secuencia reiniciada.');
+    // Dibuja la lista; el ID es el índice que usa el firmware en photo edit / photo rm
+    renderPhotoList: function () {
+      const tbody = document.getElementById('m2-seq-table-body');
+      tbody.textContent = '';
+      const addCell = function (tr, text, cls, align) {
+        const td = document.createElement('td');
+        td.style.padding = '6px 8px';
+        td.style.textAlign = align;
+        td.className = cls;
+        td.textContent = text;
+        tr.appendChild(td);
+        return td;
+      };
+
+      if (!this.photoList || this.photoList.length === 0) {
+        const tr = document.createElement('tr');
+        const msg = this.photoList ? 'No hay fotos programadas en el satélite.' : 'Pulsa Actualizar para consultar el satélite.';
+        addCell(tr, msg, 'text-outline', 'center').colSpan = 4;
+        tbody.appendChild(tr);
+        return;
+      }
+      this.photoList.forEach(function (photo, idx) {
+        const tr = document.createElement('tr');
+        addCell(tr, `#${idx}`, 'text-primary font-bold', 'left');
+        addCell(tr, `${photo.angle.toFixed(2)}°`, '', 'right');
+        addCell(tr, photo.time, '', 'right');
+        addCell(tr, String(photo.amount), '', 'right');
+        tbody.appendChild(tr);
+      });
     },
 
     // Muestra una imagen JPEG en el visor principal
@@ -158,9 +247,12 @@
           self.setYaw(parseFloat(btn.getAttribute('data-m2-quick-yaw')));
         });
       });
-      document.getElementById('btn-add-m2-step').addEventListener('click', function () { self.addSequenceStep(); });
-      document.getElementById('btn-send-m2-seq').addEventListener('click', function () { self.sendSequence(); });
-      document.getElementById('btn-clear-m2-seq').addEventListener('click', function () { self.clearSequence(); });
+      document.getElementById('btn-add-m2-step').addEventListener('click', function () {
+        self.addPhotoInstruction(document.getElementById('m2-timing-input').value.trim());
+      });
+      document.getElementById('btn-quick-m2-photo').addEventListener('click', function () { self.addQuickPhoto(); });
+      document.getElementById('btn-refresh-m2-seq').addEventListener('click', function () { self.refreshPhotoList(); });
+      document.getElementById('btn-clear-m2-seq').addEventListener('click', function () { self.clearPhotos(); });
       document.getElementById('btn-download-photo').addEventListener('click', function () { self.downloadActivePhoto(); });
       this.applyGating();
     }

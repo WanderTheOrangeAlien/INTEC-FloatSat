@@ -35,7 +35,6 @@
   }
 
   const Common = {
-    pendingLogs: [],
     pendingToasts: [],
     cliHistory: [],
     cliHistoryIdx: -1,
@@ -49,13 +48,14 @@
       if (btnEl) btnEl.classList.add('active');
     },
 
-    // Encola una entrada para renderizarse en el próximo requestAnimationFrame (sin mutar DOM en onmessage)
+    // Escribe un mensaje propio de la Ground Station en el terminal (se vuelca en el próximo requestAnimationFrame)
     enqueueLog: function (type, text) {
       const time = new Date().toTimeString().split(' ')[0];
-      this.pendingLogs.push({ type: type, text: text, time: time });
-      if (this.pendingLogs.length > 160) {
-        this.pendingLogs.shift();
-      }
+      const color = type === 'WARN' ? 33 :
+        (type === 'FAILSAFE' || type === 'ERROR') ? 31 :
+        type === 'CMD' ? 36 :
+        type === 'CAM' ? 32 : 0;
+      root.FloatSat.UI.Terminal.writeLocal(`\x1b[${color}m${time} [${type}] ${text}\x1b[0m\n`);
     },
 
     // Inserta una entrada con timestamp en el registro de eventos del panel (en batch desde rAF)
@@ -63,43 +63,9 @@
       this.enqueueLog(type, text);
     },
 
-    _createLogRow: function (entry) {
-      const row = document.createElement('div');
-      const type = entry.type;
-      const borderClass = type === 'WARN' ? 'border-amber text-amber' :
-        (type === 'FAILSAFE' || type === 'ERROR') ? 'border-error text-error' :
-        type === 'CMD' ? 'border-primary text-primary' :
-        type === 'CAM' ? 'border-tertiary text-tertiary' :
-        'border-outline text-on-surface';
-
-      row.className = `rounded bg-surface-lowest border-l-2 ${borderClass} flex items-start gap-2`;
-      row.style.padding = '3px 6px';
-      const timeSpan = document.createElement('span');
-      timeSpan.className = 'text-outline';
-      timeSpan.textContent = entry.time;
-      const msgSpan = document.createElement('span');
-      msgSpan.textContent = entry.text;
-      row.appendChild(timeSpan);
-      row.appendChild(msgSpan);
-      return row;
-    },
-
     // Vuelca logs y toasts pendientes al DOM dentro de requestAnimationFrame
     flushPendingUI: function () {
-      if (this.pendingLogs.length > 0) {
-        const container = document.getElementById('live-event-log');
-        if (container) {
-          const frag = document.createDocumentFragment();
-          for (let i = this.pendingLogs.length - 1; i >= 0; i--) {
-            frag.appendChild(this._createLogRow(this.pendingLogs[i]));
-          }
-          container.insertBefore(frag, container.firstChild);
-          while (container.children.length > 80) {
-            container.removeChild(container.lastChild);
-          }
-        }
-        this.pendingLogs.length = 0;
-      }
+      root.FloatSat.UI.Terminal.flush();
 
       if (this.pendingToasts.length > 0) {
         const container = document.getElementById('toast-container');
@@ -126,12 +92,12 @@
     // Procesa frames TEXT provenientes de ESP32 (logs STM32 o salida PRINTF) sin mutar el DOM directamente
     queueFirmwareText: function (rawText) {
       const self = this;
+      root.FloatSat.UI.Terminal.write(rawText || '');
+      root.FloatSat.UI.M2.parsePhotoInfo(rawText || '');
       const lines = String(rawText || '').replace(/\x03/g, '\n').split(/\r?\n/);
       lines.forEach(function (line) {
         const parsed = classifyFirmwareLine(line);
         if (!parsed.text) return;
-        const logType = parsed.level === 'ERROR' ? 'ERROR' : parsed.level === 'WARN' ? 'WARN' : 'INFO';
-        self.enqueueLog(logType, `[FW:${parsed.level}] ${parsed.text}`);
 
         if (/Telemetry now active/i.test(parsed.text) && root.FloatSat.Link) {
           root.FloatSat.Link.notifyPacketActivity(true);
@@ -307,7 +273,7 @@
       document.getElementById('btn-apply-ip-modal').addEventListener('click', function () { self.applyIPConfig(); });
       document.getElementById('btn-abort-mission').addEventListener('click', function () { self.handleAbortMission(); });
       document.getElementById('btn-clear-event-log').addEventListener('click', function () {
-        document.getElementById('live-event-log').innerHTML = '';
+        root.FloatSat.UI.Terminal.clear();
       });
 
       // Botones rápidos de diagnóstico (nunca bloqueados esperando telemetría previa)

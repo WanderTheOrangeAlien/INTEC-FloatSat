@@ -26,7 +26,7 @@
 #define LSM9DS1_DEV_MAG             1       // Device selection for read/write
 
 #define LSM9DS1_I2C_INIT_TRIALS     5
-#define LSM9DS1_I2C_TIMEOUT         10      // I2C communication timeout in HAL ticks
+#define LSM9DS1_I2C_TIMEOUT         2      // I2C communication timeout in HAL ticks
 #define LSM9DS1_I2C_TRIALS          5       // Number of attempts during device search
 
 #define LSM9DS1_AUTO_INC_BIT        (1 << 7)// If this bit is set in the register address, 

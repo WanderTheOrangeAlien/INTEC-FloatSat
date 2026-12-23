@@ -23,13 +23,17 @@ floatsat_err_t LightSensor_Init(light_sensor_handle_t *handle)
 
     floatsat_err_t ret;
     size_t i = 0U;
+
+
+#ifdef LIGHT_SENSOR_USE_MULTIPLEXER
+	GOTO_ON_ERR(TCA9548_Init(handle->multiplexer), err, ret);
+#endif
+
     for (i = 0U; i < FLOATSAT_LIGHT_SENSOR_AMOUNT; i++)
     {
+        GOTO_ON_ERR(TCA9548_SelectChannel(handle->multiplexer, (uint8_t)i), err, ret);
         GOTO_ON_ERR(VEML7700_Init(handle->sensors[i]), err, ret);
     }
-#ifdef LIGHT_SENSOR_USE_MULTIPLEXER
-    GOTO_ON_ERR(TCA9548_Init(handle->multiplexer), err, ret);
-#endif
 
     LOGI(LOG_TAG,"Light sensors initialized successfully");
     return ERR_OK;

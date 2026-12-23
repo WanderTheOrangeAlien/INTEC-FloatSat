@@ -270,14 +270,14 @@ floatsat_err_t FloatSat_Init(const floatsat_periph_t *periph,
         veml7700_arr[i].i2c = periph->light_sensor_i2c[i];
     }
 #ifdef LIGHT_SENSOR_USE_MULTIPLEXER
-    multiplexer.i2c = periph->light_sensor_i2c;
+    multiplexer.i2c = periph->light_sensor_i2c[0];
 #endif
 
     base_pri = __get_BASEPRI();
 
     ret = LightSensor_Init(&light_sensor);
     LOG_ON_ERR(ret, ret, LOG_TAG, "Error initializing light sensors. Error code: 0x%04x", ret);
-    update_init_flag(ret, &init_mask, INIT_FLAG_TELECOMMAND);
+    update_init_flag(ret, &init_mask, INIT_FLAG_LIGHT_SENSOR);
 
     /* ----------------------------- Core ----------------------------- */
     core_handle.status_leds = periph->status_leds;

@@ -78,6 +78,12 @@
     ctx.fill();
   }
 
+  // Formatea floatsat_time_t como hh:mm:ss (guiones si aún no se ha recibido)
+  function formatRtcTime(t) {
+    if (!t) return '--:--:--';
+    return [t.hours, t.minutes, t.seconds].map(function (n) { return String(n).padStart(2, '0'); }).join(':');
+  }
+
   const ViewTelemetry = {
     renderScopeChart: renderScopeChart,
     isAutoRotating: function () { return autoRotate; },
@@ -112,6 +118,7 @@
       document.getElementById('chart-legend-ref').textContent = `${State.targetYaw.toFixed(1)}°`;
       document.getElementById('v0-packet-timestamp').textContent = `T: ${State.timestamp} ms`;
       document.getElementById('hdr-tlm-pkt-type').textContent = State.lastPacketTypeLabel;
+      document.getElementById('hdr-rtc-time').textContent = formatRtcTime(State.rtcTime);
       document.getElementById('sidebar-rx-count').textContent = State.rxPacketTotal;
 
       document.getElementById('v0-rw-rpm').textContent = State.simulatedRwRpm.toLocaleString();

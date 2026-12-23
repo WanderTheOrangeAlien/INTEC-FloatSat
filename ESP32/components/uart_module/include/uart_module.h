@@ -16,7 +16,7 @@
 
 #define UART_MODULE_VER             2
 
-#define UART_TASK_STACK_DEPTH       3000
+#define UART_TASK_STACK_DEPTH       (4096U * 4U)
 #define UART_TASK_PRIORITY          5
 
 

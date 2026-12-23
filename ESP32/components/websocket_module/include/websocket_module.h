@@ -27,6 +27,7 @@ typedef struct ws_handle_t {
     ws_on_rx_callback_t on_rx; 
 
     SemaphoreHandle_t   client_semphr;
+    SemaphoreHandle_t   send_cmplt_semphr;
 
 }ws_handle_t;
 
@@ -39,5 +40,11 @@ esp_err_t Websocket_SendNoCopy(ws_handle_t *handle,
                                 uint8_t *buffer, size_t len, 
                                 httpd_ws_type_t type,
                                 transfer_complete_cb callback, void *args);
+
+esp_err_t Websocket_SendSync(ws_handle_t *handle, size_t client_idx,
+                                uint8_t *buffer, size_t len,
+                                httpd_ws_type_t type, uint32_t timeout_ms);
+
+esp_err_t Websocket_Printf(ws_handle_t *handle, const char *format, ...);
 
 #endif

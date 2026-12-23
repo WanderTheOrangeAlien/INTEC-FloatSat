@@ -32,7 +32,7 @@
 
 #define INFO_CHUNK_SIZE             (offsetof(info_packet_chunk_t, data) + INFO_CHUNK_DATA_SIZE)
 #define INFO_CHUNK_TIME_MARGIN_US   100U        // Microseconds of margin to leave before task switch is performed
-#define INFO_CHUNK_RX_TIME_US       (680U)    // Estimated time needed for sending a chunk.   
+#define INFO_CHUNK_RX_TIME_US       (680U * 3U)    // Estimated time needed for sending a chunk.   
 
 typedef struct telemetry_handle_t {
     UART_HandleTypeDef *uart;

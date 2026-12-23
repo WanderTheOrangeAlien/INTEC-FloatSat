@@ -6,7 +6,7 @@
 #include "VEML770_stm32.h"
 #include "TCA9548_stm32.h"
 
-// #define LIGHT_SENSOR_USE_MULTIPLEXER
+#define LIGHT_SENSOR_USE_MULTIPLEXER
 
 #define LIGHT_SENSOR_IDX_LEFT       0
 #define LIGHT_SENSOR_IDX_RIGHT      1

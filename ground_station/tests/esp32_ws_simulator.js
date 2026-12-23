@@ -1,6 +1,6 @@
 /*
  * Simulador de puente ESP32 + STM32 (HTTP estático + servidor WebSocket RFC 6455 en /ws).
- * Emula paquetes binarios reales de Shared/fs_packets.h: FAST (35 B), EXTENDED (59 B),
+ * Emula paquetes binarios reales de Shared/fs_packets.h: FAST (39 B), EXTENDED (66 B),
  * DEBUG (48 B), INFO_HEADER (15 B), INFO_CHUNK (36 B), CMD (12 B), fragmentación,
  * concatenación, bytes basura intercalados y caídas de conexión para validar la GS.
  *
@@ -94,32 +94,37 @@ function wrap180(deg) {
 }
 
 function buildFastBuffer(state) {
-  const buf = Buffer.alloc(35);
+  const buf = Buffer.alloc(39);
   const rad = (state.yaw * Math.PI) / 180;
   buf.writeUInt8(0x00, 0);
   buf.writeBigUInt64LE(BigInt(state.tsMs), 1);
   buf.writeFloatLE(Math.cos(rad), 9);
   buf.writeFloatLE(Math.sin(rad), 13);
   buf.writeFloatLE(0.0, 17);
-  buf.writeFloatLE(state.angularVel, 21);
-  buf.writeFloatLE(state.rwSpeed, 25);
-  buf.writeFloatLE(state.targetYaw, 29);
-  buf.writeUInt16LE(0xCAFE, 33);
+  buf.writeFloatLE(state.yaw, 21);
+  buf.writeFloatLE(state.angularVel, 25);
+  buf.writeFloatLE(state.rwSpeed, 29);
+  buf.writeFloatLE(state.targetYaw, 33);
+  buf.writeUInt16LE(0xCAFE, 37);
   return buf;
 }
 
 function buildExtendedBuffer(state) {
-  const buf = Buffer.alloc(59);
+  const buf = Buffer.alloc(66);
+  const rtcSec = Math.floor(state.rtcBaseSec + (Date.now() - state.rtcSetAt) / 1000) % 86400;
   buildFastBuffer(state).copy(buf, 0);
   buf.writeUInt8(0x01, 0);
-  buf.writeUInt8(state.mission, 35);
-  buf.writeFloatLE(state.kTheta, 36);
-  buf.writeFloatLE(state.kP, 40);
-  buf.writeFloatLE(state.kI, 44);
-  buf.writeUInt8(state.sunchaserState, 48);
-  buf.writeFloatLE(state.lightR, 49);
-  buf.writeFloatLE(state.lightL, 53);
-  buf.writeUInt16LE(0xCAFE, 57);
+  buf.writeUInt8(state.mission, 39);
+  buf.writeFloatLE(state.kTheta, 40);
+  buf.writeFloatLE(state.kP, 44);
+  buf.writeFloatLE(state.kI, 48);
+  buf.writeUInt8(state.sunchaserState, 52);
+  buf.writeFloatLE(state.lightR, 53);
+  buf.writeFloatLE(state.lightL, 57);
+  buf.writeUInt8(Math.floor(rtcSec / 3600), 61);
+  buf.writeUInt8(Math.floor(rtcSec / 60) % 60, 62);
+  buf.writeUInt8(rtcSec % 60, 63);
+  buf.writeUInt16LE(0xCAFE, 64);
   return buf;
 }
 
@@ -195,7 +200,10 @@ function createSimulatorServer(options) {
     sunchaserState: 0,
     lightR: 180.0,
     lightL: 165.0,
+    rtcBaseSec: 0,
+    rtcSetAt: Date.now(),
     bridgeActive: false,
+    photos: [],
     receivedCommands: [],
     connectionCount: 0
   };
@@ -271,6 +279,12 @@ function createSimulatorServer(options) {
         buildInfoFrames(simState.tsMs, '[INFO] Bridge active handshake OK\n').forEach(sendBin);
         return;
       }
+      const rtcMatch = cmdStr.match(/--set-rtc="?\S+ (\d+):(\d+):(\d+)/);
+      if (rtcMatch) {
+        simState.rtcBaseSec = Number(rtcMatch[1]) * 3600 + Number(rtcMatch[2]) * 60 + Number(rtcMatch[3]);
+        simState.rtcSetAt = Date.now();
+        return;
+      }
       if (cmdStr.startsWith('mission ')) {
         const m = parseInt(cmdStr.split(/\s+/)[1], 10);
         if (!Number.isNaN(m)) {
@@ -299,6 +313,23 @@ function createSimulatorServer(options) {
         simState.tsMs = 10;
         simState.bridgeActive = false;
         sendText('\x1b[0;32m[CORE] sysctl: Rebooting...\x1b[0m\n');
+        return;
+      }
+      const addMatch = cmdStr.match(/^photo add -a (\S+) -n (\d+) -t (\S+)$/);
+      if (addMatch) {
+        simState.photos.push({ angle: parseFloat(addMatch[1]), amount: Number(addMatch[2]), time: addMatch[3] });
+        return;
+      }
+      if (cmdStr === 'photo reset') {
+        simState.photos = [];
+        return;
+      }
+      if (cmdStr === 'photo -i') {
+        // Mismo formato que Core_PrintPhotoInfo: un mensaje por línea, separados por NUL
+        const lines = ['Time     | Angle    | Amount       |\n', '---------|----------|--------------|\n'].concat(
+          simState.photos.map((p) => `${p.time} | ${p.angle.toFixed(2).padStart(8)} | ${String(p.amount).padStart(12)}\n`));
+        sendText(lines.slice(0, 3).join('\0') + '\0');
+        if (lines.length > 3) sendText(lines.slice(3).join('\0') + '\0');
         return;
       }
       if (cmdStr.includes('photo take')) {

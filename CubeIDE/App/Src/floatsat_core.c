@@ -82,7 +82,7 @@ void Task_CoreFn(void *args)
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
         // Check if there is a new command. Do not block
-        // TODO: Finish core behaviour. For now we block to ease debugging
+        // TODO: Finish core behaviour
         if(xQueueReceive(handle->cmd_queue, &handle->current_cmd, 0)){
             Core_HandleCmd(handle, &handle->current_cmd);
         }
@@ -207,9 +207,13 @@ static floatsat_err_t Core_SendTelemetry(floatsat_core_t *handle)
     }
     last_ms = now_ms;
 
+    floatsat_time_t rtc_now = {0};
+    RTC_GetTimeDate(handle->rtc, &rtc_now, NULL);
+
     telemetry_packet_slow_t packet = {
         .current_mission    = handle->current_mission,
         .control_params     = handle->g_control_config->params,
+        .rtc_time           = rtc_now
     };
 
 
@@ -616,7 +620,8 @@ static floatsat_err_t Core_HandleCmd(floatsat_core_t *handle, floatsat_cmd_t *cm
             break;
 
         case CMD_ID_PHOTO_RESET:
-            GOTO_ON_ERR(Core_ResetPhotos(handle), err, ret);
+                handle->action_flags |= CORE_ACTION_RESET_PHOTOS;
+
             break;
 
         case CMD_ID_PHOTO_TAKE:
@@ -627,6 +632,7 @@ static floatsat_err_t Core_HandleCmd(floatsat_core_t *handle, floatsat_cmd_t *cm
             handle->next_photo_is_async = true;
             handle->mission_state = MISSION_STATE_PHOTO_BUSY;
             handle->action_flags |= CORE_ACTION_TAKE_PHOTO;
+            handle->photo_deadline_tick = xTaskGetTickCount() + pdMS_TO_TICKS(CORE_PHOTO_TIMEOUT_MS);
             break;
 
         case CMD_ID_IMU_READ: {

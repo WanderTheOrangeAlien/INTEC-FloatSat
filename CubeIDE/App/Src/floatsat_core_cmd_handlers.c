@@ -231,11 +231,10 @@ floatsat_err_t Core_ResetPhotos(floatsat_core_t *handle)
     if(!handle){
         return ERR_INVALID_ARG;
     }
-    // This is a lazy operation (done at the very end) because we don't want to 
-    // interrupt the floatsat if it is currently taking a photo
-    handle->action_flags |= CORE_ACTION_RESET_PHOTOS;
-    return ERR_OK;
-
+    
+    memset(handle->photo_arr, 0, sizeof(photo_info_t) * CORE_MAX_PHOTO_INSTRUCTIONS);
+    handle->photo_arr_len = 0U;
+    return RTC_ClearAlarm(handle->rtc);
 }
 
 void Core_PrintPhotoInfo(floatsat_core_t *handle)

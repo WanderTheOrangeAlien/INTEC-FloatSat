@@ -2,7 +2,7 @@
  * Prueba de integración automatizada de extremo a extremo (Ground Station JS <-> Simulador ESP32).
  * Verifica:
  *  1) Handshake automático (sys --invoke-cb on_bridge_active) al abrir WebSocket.
- *  2) Decodificación de FAST (35 B), EXTENDED (59 B), DEBUG (48 B), INFO_HEADER+CHUNK, CMD.
+ *  2) Decodificación de FAST (39 B), EXTENDED (66 B), DEBUG (48 B), INFO_HEADER+CHUNK, CMD.
  *  3) Reensamblado de tramas fragmentadas, concatenadas y con bytes basura intercalados.
  *  4) Envío de telecomandos (control -a, mission) y confirmación en State.
  *  5) Watchdog >1500 ms sin paquetes -> cierre y reconexión automática con re-handshake.

@@ -100,12 +100,14 @@
     return Object.assign({ type: 'FAST', packetType: PACKET_TYPE.FAST }, readFastFields(dataView, payloadLen));
   }
 
-  // Decodifica paquete EXTENDED (59 B reales de firmware o 63 B heredado)
+  // Decodifica paquete EXTENDED (66 B actuales con slow.rtc_time; 59 y 63 B heredados sin hora RTC)
   function parseExtendedPacket(dataView, payloadLen) {
-    if (payloadLen !== 57 && payloadLen !== 61) {
-      throw new Error(`extended packet bad payload length ${payloadLen}, expected 57 or 61`);
+    if (payloadLen !== 57 && payloadLen !== 61 && payloadLen !== 64) {
+      throw new Error(`extended packet bad payload length ${payloadLen}, expected 57, 61 or 64`);
     }
-    const fastPayloadLen = payloadLen - 24; // 2 B inner 0xCAFE + 22 B slow
+    const hasRtcTime = payloadLen === 64;
+    const slowLen = hasRtcTime ? 25 : 22;
+    const fastPayloadLen = payloadLen - 2 - slowLen; // 2 B del marcador interno 0xCAFE
     const innerMarker = dataView.getUint16(fastPayloadLen, true);
     if (innerMarker !== END_MARKER) {
       throw new Error(`extended packet: bad inner marker 0x${innerMarker.toString(16)}`);
@@ -121,7 +123,12 @@
         },
         sunchaser_state: dataView.getUint8(slowOffset + 13),
         light_r: dataView.getFloat32(slowOffset + 14, true),
-        light_l: dataView.getFloat32(slowOffset + 18, true)
+        light_l: dataView.getFloat32(slowOffset + 18, true),
+        rtc_time: hasRtcTime ? {
+          hours: dataView.getUint8(slowOffset + 22),
+          minutes: dataView.getUint8(slowOffset + 23),
+          seconds: dataView.getUint8(slowOffset + 24)
+        } : null
       }
     });
   }
@@ -270,7 +277,7 @@
   // Longitudes actuales y heredadas: el firmware cargado todavía incluye yaw en FAST.
   const FIXED_PACKET_LENGTHS = {
     [PACKET_TYPE.FAST]: 35,
-    [PACKET_TYPE.EXTENDED]: 59,
+    [PACKET_TYPE.EXTENDED]: 66,
     [PACKET_TYPE.INFO_HEADER]: 15,
     [PACKET_TYPE.INFO_CHUNK]: 36,
     [PACKET_TYPE.DEBUG]: 48,
@@ -280,7 +287,7 @@
 
   const VARIABLE_PACKET_LENGTHS = {
     [PACKET_TYPE.FAST]: [35, 39],
-    [PACKET_TYPE.EXTENDED]: [59, 63]
+    [PACKET_TYPE.EXTENDED]: [59, 63, 66]
   };
 
   // Buffer acumulativo de flujo binario para reensamblar paquetes fragmentados/concatenados y resincronizar 0xCAFE
@@ -372,7 +379,7 @@
         const view = new DataView(this.buf.buffer, this.buf.byteOffset, this.buf.byteLength);
         let markerOk = view.getUint16(candidateLen - 2, true) === END_MARKER;
 
-        // EXTENDED conserva un marcador interno después de FAST en ambos formatos.
+        // EXTENDED conserva un marcador interno después de FAST en todos los formatos.
         if (markerOk && type === PACKET_TYPE.EXTENDED) {
           const fastEndMarkerOffset = candidateLen === 59 ? 33 : 37;
           markerOk = view.getUint16(fastEndMarkerOffset, true) === END_MARKER;

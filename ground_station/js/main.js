@@ -84,6 +84,7 @@
     FS.UI.M1.bind();
     FS.UI.M2.bind();
     FS.UI.OTA.bind();
+    FS.UI.Terminal.bind();
 
     // Redibujar gráfica al cambiar tamaño o cambiar de pestaña
     window.addEventListener('resize', function () { dirtyChart = true; });

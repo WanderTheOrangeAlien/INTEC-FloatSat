@@ -54,6 +54,11 @@
           <span class="font-mono text-outline" style="font-size: 10px;" id="hdr-tlm-pkt-type">Esperando paquete</span>
         </div>
 
+        <div class="flex items-center gap-2 bg-surface-low rounded border border-outline-variant" style="padding: 3px 8px;" title="Hora RTC del FloatSat">
+          <span class="uppercase text-outline font-semibold" style="font-size: 10px;">RTC:</span>
+          <span class="font-mono text-primary font-bold" style="font-size: 11px;" id="hdr-rtc-time">--:--:--</span>
+        </div>
+
         <button id="btn-abort-mission" class="btn-action btn-action-error" type="button">
           <svg class="icon icon-sm" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
           <span id="abort-btn-text">ABORTAR MISIÓN</span>
@@ -107,6 +112,11 @@
           <button class="nav-link" type="button" data-view="view-ota">
             <svg class="icon text-primary" viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
             <span class="font-medium">4. Actualización OTA</span>
+          </button>
+
+          <button class="nav-link" type="button" data-view="view-terminal">
+            <svg class="icon text-primary" viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zM6.4 16.4L5 15l2.6-2.5L5 10l1.4-1.4 4 3.9-4 3.9zM12 14.5h6v2h-6v-2z"/></svg>
+            <span class="font-medium">5. Terminal</span>
           </button>
         </nav>
       </div>
@@ -352,34 +362,6 @@
               <div class="relative w-full bg-surface-lowest rounded-lg border border-outline-variant overflow-hidden" style="height: 160px;">
                 <canvas id="cvs-home-chart" class="w-full h-full block"></canvas>
               </div>
-            </div>
-
-            <div class="bg-surface-low rounded-xl border border-outline-variant flex flex-col gap-2 flex-1" style="padding: 0.85rem;">
-              <div class="flex items-center justify-between flex-wrap gap-1">
-                <div class="flex items-center gap-1-5 font-bold uppercase" style="font-size: 11px;">
-                  <svg class="icon text-primary icon-sm" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
-                  <span>Registro de Eventos y Consola CLI</span>
-                </div>
-                <div class="flex items-center gap-1 flex-wrap">
-                  <button id="btn-cli-bridge" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button" title="Enviar sys --invoke-cb on_bridge_active">Activar Bridge</button>
-                  <button id="btn-cli-ctl-info" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button" title="Enviar control -i">Control -i</button>
-                  <button id="btn-cli-mission-info" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button" title="Enviar mission -i">Misión -i</button>
-                  <button id="btn-cli-reset" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button" title="Enviar sys --reset">Reset MCU</button>
-                  <button id="btn-clear-event-log" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button">Borrar</button>
-                </div>
-              </div>
-
-              <div class="flex flex-col gap-1 overflow-y-auto font-mono" style="height: 120px; font-size: 10px;" id="live-event-log">
-                <div class="rounded bg-surface-lowest border-l-2 border-primary flex items-start gap-2" style="padding: 4px 6px;">
-                  <span class="text-outline">00:00:00</span>
-                  <span class="text-on-surface">Ground Station iniciada. Cliente WebSocket listo.</span>
-                </div>
-              </div>
-
-              <form id="cli-cmd-form" class="flex items-center gap-2" autocomplete="off">
-                <input id="cli-cmd-input" class="flex-1 bg-surface-lowest border border-outline-variant font-mono text-white rounded" style="padding: 5px 8px; font-size: 11px;" type="text" placeholder="Comando CLI (ej: sys --invoke-cb on_bridge_active, sys --reset, control -e)">
-                <button id="btn-cli-send" class="btn-action btn-action-primary" style="padding: 5px 10px; font-size: 10px;" type="submit">Enviar</button>
-              </form>
             </div>
           </div>
 
@@ -679,7 +661,6 @@
             <section class="bg-surface-low rounded-xl border border-outline-variant flex flex-col gap-3" style="padding: 1rem;">
               <div class="flex items-center justify-between">
                 <span class="uppercase text-outline font-bold" style="font-size: 10px;">Programar Maniobra de Secuencia</span>
-                <span class="bg-surface-high text-primary rounded font-mono" style="padding: 2px 6px; font-size: 9px;">MODO STAGING</span>
               </div>
 
               <div class="flex flex-col gap-1">
@@ -703,12 +684,19 @@
                 <input class="w-full bg-surface-lowest border border-outline-variant font-mono text-white rounded-lg" style="padding: 6px 10px;" id="m2-timing-input" type="text" value="14:35:00" placeholder="HH:MM:SS">
               </div>
 
+              <div class="flex flex-col gap-1">
+                <div class="flex items-center justify-between font-mono" style="font-size: 10px;">
+                  <label class="uppercase text-outline font-bold" for="m2-amount-input">Cantidad de Fotos (1-10)</label>
+                </div>
+                <input class="w-full bg-surface-lowest border border-outline-variant font-mono text-white rounded-lg" style="padding: 6px 10px;" id="m2-amount-input" max="10" min="1" step="1" type="number" value="1">
+              </div>
+
               <div class="flex gap-2">
                 <button id="btn-add-m2-step" class="btn-action btn-action-primary flex-1 justify-center" type="button">
-                  <span>Añadir a Secuencia</span>
+                  <span>Añadir</span>
                 </button>
-                <button id="btn-send-m2-seq" class="btn-action-secondary" type="button">
-                  <span>Cargar en Satélite</span>
+                <button id="btn-quick-m2-photo" class="btn-action btn-action-secondary" type="button" title="Programar una foto 15 s después de la hora RTC actual, con el ángulo y la cantidad indicados">
+                  <span>Foto Rápida (+15 s)</span>
                 </button>
               </div>
             </section>
@@ -716,7 +704,10 @@
             <section class="bg-surface-low rounded-xl border border-outline-variant flex flex-col gap-2" style="padding: 1rem;">
               <div class="flex items-center justify-between">
                 <span class="uppercase text-outline font-bold" style="font-size: 10px;">Tabla de Maniobras Programadas</span>
-                <button id="btn-clear-m2-seq" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button">Limpiar</button>
+                <div class="flex items-center gap-1">
+                  <button id="btn-refresh-m2-seq" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button" title="Enviar photo -i">Actualizar</button>
+                  <button id="btn-clear-m2-seq" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button" title="Enviar photo reset">Limpiar</button>
+                </div>
               </div>
 
               <div class="overflow-x-auto">
@@ -726,16 +717,10 @@
                       <th style="padding: 6px 8px; text-align: left;">ID</th>
                       <th style="padding: 6px 8px; text-align: right;">Ángulo</th>
                       <th style="padding: 6px 8px; text-align: right;">Hora</th>
-                      <th style="padding: 6px 8px; text-align: right;">Estado</th>
+                      <th style="padding: 6px 8px; text-align: right;">Fotos</th>
                     </tr>
                   </thead>
                   <tbody id="m2-seq-table-body" class="divide-y divide-outline-variant">
-                    <tr>
-                      <td style="padding: 6px 8px;" class="text-primary font-bold">#SEQ-01</td>
-                      <td style="padding: 6px 8px; text-align: right;">180.0°</td>
-                      <td style="padding: 6px 8px; text-align: right;">14:35:00</td>
-                      <td style="padding: 6px 8px; text-align: right;" class="text-tertiary">LISTO</td>
-                    </tr>
                   </tbody>
                 </table>
               </div>
@@ -812,6 +797,33 @@
         </div>
       </section>
 
+      <!-- VIEW 5: TERMINAL -->
+      <section id="view-terminal" class="view-panel hidden flex flex-col w-full h-full">
+        <div class="bg-surface-low rounded-xl border border-outline-variant flex flex-col gap-2 flex-1" style="padding: 0.85rem; min-height: 0;">
+          <div class="flex items-center justify-between flex-wrap gap-1">
+            <div class="flex items-center gap-1-5 font-bold uppercase" style="font-size: 11px;">
+              <svg class="icon text-primary icon-sm" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+              <span>Registro de Eventos y Consola CLI</span>
+            </div>
+            <div class="flex items-center gap-1 flex-wrap">
+              <button id="btn-cli-bridge" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button" title="Enviar sys --invoke-cb on_bridge_active">Activar Bridge</button>
+              <button id="btn-cli-ctl-info" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button" title="Enviar control -i">Control -i</button>
+              <button id="btn-cli-mission-info" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button" title="Enviar mission -i">Misión -i</button>
+              <button id="btn-cli-reset" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button" title="Enviar sys --reset">Reset MCU</button>
+              <button id="btn-clear-event-log" class="btn-action-secondary" style="padding: 2px 6px; font-size: 9px;" type="button">Borrar</button>
+            </div>
+          </div>
+
+          <pre id="live-event-log" class="terminal-output flex-1 overflow-y-auto font-mono bg-surface-lowest text-on-surface border border-outline-variant rounded">Ground Station iniciada. Cliente WebSocket listo.
+</pre>
+
+          <form id="cli-cmd-form" class="flex items-center gap-2" autocomplete="off">
+            <input id="cli-cmd-input" class="flex-1 bg-surface-lowest border border-outline-variant font-mono text-white rounded" style="padding: 5px 8px; font-size: 11px;" type="text" placeholder="Comando CLI (ej: sys --invoke-cb on_bridge_active, sys --reset, control -e)">
+            <button id="btn-cli-send" class="btn-action btn-action-primary" style="padding: 5px 10px; font-size: 10px;" type="submit">Enviar</button>
+          </form>
+        </div>
+      </section>
+
     </main>
   </div>
 
@@ -852,6 +864,7 @@
   <script src="js/ui/view_m1.js"></script>
   <script src="js/ui/view_m2.js"></script>
   <script src="js/ui/view_ota.js"></script>
+  <script src="js/ui/view_terminal.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

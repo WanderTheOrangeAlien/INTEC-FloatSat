@@ -80,6 +80,8 @@ esp_err_t OV2640_Init(ov2640_handle_t *handle)
     ret = OV2640_InitRegs(handle);
     ESP_GOTO_ON_ERROR(ret, cleanup, LOG_TAG, "Error in OV2640 initialization sequence");
 
+    ret = OV2640_SetResolution(handle, handle->resolution);
+    ESP_GOTO_ON_ERROR(ret, cleanup, LOG_TAG, "Error setting the resolution");
     // xTaskCreate(Camera_Task,"Camera", OV2640_TASK_STACK_SIZE, handle, OV2640_TASK_PRIO, &handle->task_handle);
 
     return ESP_OK;
@@ -324,7 +326,6 @@ static esp_err_t OV2640_InitRegs(ov2640_handle_t *handle)
     ESP_RETURN_ON_ERROR(OV2640_WriteReg(handle, 0x15, 0x00), LOG_TAG, "Error in OV2640 init"); // COM10 to default value
     
     ESP_RETURN_ON_ERROR(OV2640_RunInitSeq(handle, OV2640_320x240_JPEG), LOG_TAG, "Error in OV2640 init");
-    handle->resolution = OV2640_RES_320x240;
 
     return ESP_OK;
 }

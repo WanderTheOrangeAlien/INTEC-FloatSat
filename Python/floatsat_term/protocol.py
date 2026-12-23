@@ -54,6 +54,7 @@ class Vec3(NamedTuple):
 class FastTelemetry:            # telemetry_packet_t header + telemetry_packet_fast_t
     timestamp: int
     orientation: Vec3
+    yaw: float                  # deg
     angular_vel: float          # deg/s
     rw_speed: float             # rev/s
     theta_ref: float            # deg
@@ -65,6 +66,12 @@ class ControlParams(NamedTuple):    # control_cascade_params_t
     k_i: float
 
 
+class FloatsatTime(NamedTuple):     # floatsat_time_t
+    hours: int
+    minutes: int
+    seconds: int
+
+
 @dataclass(frozen=True)
 class SlowTelemetry:            # telemetry_packet_slow_t
     current_mission: int        # MissionId, kept as int so unknown ids still show
@@ -72,6 +79,7 @@ class SlowTelemetry:            # telemetry_packet_slow_t
     sunchaser_state: int        # SunchaserState; only meaningful in the sunchaser mission (0 otherwise)
     light_r: float
     light_l: float
+    rtc_time: FloatsatTime
 
 
 @dataclass(frozen=True)
@@ -151,10 +159,10 @@ class PacketError(Exception):
 END_MARKER = 0xCAFE
 _END_MARKER = struct.Struct("<H")
 
-_FAST = struct.Struct("<BQ3f3f")         # type, timestamp, orientation xyz, angular_vel, rw_speed, theta_ref (end marker stripped)
+_FAST = struct.Struct("<BQ3f4f")         # type, timestamp, orientation xyz, yaw, angular_vel, rw_speed, theta_ref (end marker stripped)
 # An extended frame is the whole telemetry_packet_t: the fast frame *with* its
 # end marker, then telemetry_packet_slow_t (whose end marker is stripped).
-_SLOW = struct.Struct("<B3fB2f")         # current_mission, k_theta, k_p, k_i, sunchaser_state, light_r, light_l
+_SLOW = struct.Struct("<B3fB2f3B")       # current_mission, k_theta, k_p, k_i, sunchaser_state, light_r, light_l, rtc hh mm ss
 _EXTENDED_SIZE = _FAST.size + _END_MARKER.size + _SLOW.size
 _DEBUG_HEADER = struct.Struct("<BB")     # type, debug_id
 _IMU = struct.Struct("<Q9f")              # IMU_data_t: timestamp, accel, gyro, mag
@@ -184,8 +192,8 @@ def _parse_camera_chunk(data: bytes) -> CameraChunk:
 
 
 def _fast_fields(data: bytes) -> tuple:
-    _, t, x, y, z, w, rw, theta_ref = _FAST.unpack_from(data)
-    return t, Vec3(x, y, z), w, rw, theta_ref
+    _, t, x, y, z, yaw, w, rw, theta_ref = _FAST.unpack_from(data)
+    return t, Vec3(x, y, z), yaw, w, rw, theta_ref
 
 
 def _parse_fast(data: bytes) -> FastTelemetry:
@@ -201,9 +209,10 @@ def _parse_extended(data: bytes) -> ExtendedTelemetry:
     if marker != END_MARKER:
         raise PacketError(f"extended packet: bad end marker 0x{marker:04x} after the fast part, "
                           f"expected 0x{END_MARKER:04x}")
-    mission, k_theta, k_p, k_i, state, light_r, light_l = \
+    mission, k_theta, k_p, k_i, state, light_r, light_l, *rtc = \
         _SLOW.unpack_from(data, _FAST.size + _END_MARKER.size)
-    slow = SlowTelemetry(mission, ControlParams(k_theta, k_p, k_i), state, light_r, light_l)
+    slow = SlowTelemetry(mission, ControlParams(k_theta, k_p, k_i), state, light_r, light_l,
+                         FloatsatTime(*rtc))
     return ExtendedTelemetry(*_fast_fields(data), slow)
 
 

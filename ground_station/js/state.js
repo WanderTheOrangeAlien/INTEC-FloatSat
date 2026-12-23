@@ -41,6 +41,9 @@
     light_r: 0.0,
     light_l: 0.0,
 
+    // Hora RTC del satélite recibida en EXTENDED (slow.rtc_time)
+    rtcTime: null,
+
     // Reensamblado de mensajes INFO binarios (INFO_HEADER + INFO_CHUNK)
     infoAssembly: null,
 
@@ -64,6 +67,7 @@
       this.k_theta = null;
       this.k_p = null;
       this.k_i = null;
+      this.rtcTime = null;
       this.infoAssembly = null;
       this.lastTelemetryTs = null;
       this.lostPackets = 0;
@@ -158,6 +162,7 @@
         this.sunchaserState = Config.SUNCHASER_STATE[slow.sunchaser_state] || 'UNKNOWN';
         this.light_r = slow.light_r;
         this.light_l = slow.light_l;
+        this.rtcTime = slow.rtc_time;
 
         if (isFirstExtended && listeners && listeners.onFirstExtended) {
           listeners.onFirstExtended(slow);

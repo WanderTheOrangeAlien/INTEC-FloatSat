@@ -94,8 +94,7 @@ ___
 
 
 *NEXT 2*
-Refactor the code to have a cleaner program flow
-- 
+- Have the ESP32 send the on_bridge_active command until the STM32 sends an ACK, so that 
 
 
 *Later*

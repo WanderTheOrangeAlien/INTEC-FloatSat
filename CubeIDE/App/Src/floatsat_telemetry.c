@@ -46,7 +46,7 @@ floatsat_err_t Telemetry_Init(telemetry_handle_t *handle)
 
 
     info_buffer[0] = ASCII_ETX;
-    handle->bridge_active = false;
+    handle->bridge_active = true;
 
     // if(handle->queue == 0U){
     //     LOGE(LOG_TAG,"Queue could not be created");

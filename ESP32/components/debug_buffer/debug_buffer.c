@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "debug_buffer.h"
+#include "esp_log.h"
 
 static const char DBG_START_MSG[] = "DBG_BUFF_START";
 

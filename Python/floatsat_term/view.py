@@ -33,6 +33,7 @@ def _show_fast(console: Console, packet: FastTelemetry):
     console.status(ROW_FAST,
                    f"({packet.timestamp}) fast "
                    f"orient {{{o.x:>6.2f} {o.y:>6.2f} {o.z:>6.2f}}}  "
+                   f"yaw {packet.yaw:>7.2f}  "
                    f"w {packet.angular_vel:>8.2f}  "
                    f"rw {packet.rw_speed:>7.2f}  "
                    f"theta_ref {packet.theta_ref:>7.2f}")
@@ -40,7 +41,9 @@ def _show_fast(console: Console, packet: FastTelemetry):
 
 def _show_slow(console: Console, timestamp: int, slow: SlowTelemetry):
     p = slow.control_params
+    t = slow.rtc_time
     line = (f"({timestamp}) slow "
+            f"rtc {t.hours:02d}:{t.minutes:02d}:{t.seconds:02d}  "
             f"mission {_enum_name(MissionId, slow.current_mission):<10}  "
             f"k_theta {p.k_theta:.3f} k_p {p.k_p:.3f} k_i {p.k_i:.3f}")
     # the firmware only fills these in the sunchaser mission (zeros otherwise)

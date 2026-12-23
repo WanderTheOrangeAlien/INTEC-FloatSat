@@ -297,6 +297,36 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 
+/* Terminal: área única de texto con colores ANSI mapeados a la paleta */
+.terminal-output {
+  margin: 0;
+  padding: 8px 10px;
+  min-height: 0;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ansi-fg-black { color: var(--outline); }
+.ansi-fg-red { color: var(--error); }
+.ansi-fg-green { color: var(--tertiary); }
+.ansi-fg-yellow { color: #f59e0b; }
+.ansi-fg-blue { color: var(--secondary-container); }
+.ansi-fg-magenta { color: var(--on-error-container); }
+.ansi-fg-cyan { color: var(--primary-container); }
+.ansi-fg-white { color: var(--on-surface); }
+.ansi-bg-black { background-color: var(--surface-highest); }
+.ansi-bg-red { background-color: var(--error-container); }
+.ansi-bg-green { background-color: var(--on-tertiary); }
+.ansi-bg-yellow { background-color: #f59e0b; }
+.ansi-bg-blue { background-color: var(--secondary-container); }
+.ansi-bg-magenta { background-color: var(--on-error); }
+.ansi-bg-cyan { background-color: var(--on-primary); }
+.ansi-bg-white { background-color: var(--on-surface-variant); }
+.ansi-bold { font-weight: 700; }
+.ansi-dim { opacity: 0.6; }
+.ansi-italic { font-style: italic; }
+.ansi-underline { text-decoration: underline; }
+
 /* Atenuado por watchdog cuando faltan paquetes FAST/EXTENDED > 500 ms */
 .telemetry-stale {
   opacity: 0.45;

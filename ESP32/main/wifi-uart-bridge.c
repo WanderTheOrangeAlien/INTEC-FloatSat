@@ -1,14 +1,16 @@
 #include <stdio.h>
 #include <ctype.h>
+#include "mdns.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+
 
 #include "wifi_module.h"
 #include "uart_module.h"
 #include "websocket_module.h"
 #include "project_defs.h"
 #include "fs_packets.h"
-#include "mdns.h"
-
-#include "freertos/queue.h"
+#include "Arducam_OV2640.h"
 
 // #include "Arducam_OV2640.h"
 
@@ -93,7 +95,8 @@ ov2640_handle_t camera = {
         .max_transfer_size  =   CAMERA_CHUNK_SIZE,
         .queue_size         =   CAMERA_SPI_QUEUE_SIZE,
         .host               =   CAMERA_SPI_HOST
-    }
+    },
+    .resolution = OV2640_RES_1280x1024,
 };
 #endif
 static uint32_t photo_id                = 0U;
@@ -136,15 +139,14 @@ static void on_uart_rx(uint8_t *buffer, size_t len, uint8_t packet_type)
     }
 
     if(packet_type == PACKET_TYPE_CMD){
+        // printf("(%s) Free: %u\n",__func__,uxTaskGetStackHighWaterMark(NULL));
         handle_esp_command((esp_cmd_t*)&buffer[1]);
         return;
     }
 
-
-
-
 #ifndef WIFI_DISABLE
     if(packet_type != PACKET_TYPE_INFO_CHUNK && packet_type != PACKET_TYPE_INFO_HEADER){
+        // printf("Sending packet of type: %u\n",packet_type);
         Websocket_Send(&ws_handle, buffer, len, HTTPD_WS_TYPE_BINARY);
     }
 #endif
@@ -152,7 +154,7 @@ static void on_uart_rx(uint8_t *buffer, size_t len, uint8_t packet_type)
 
 static void on_uart_info(uint8_t *info_buffer, size_t len)
 {
-
+    printf("(%s) Free: %u\n",__func__,uxTaskGetStackHighWaterMark(NULL));
     if(initialized){
         Websocket_Send(&ws_handle, info_buffer, len, HTTPD_WS_TYPE_TEXT);
     }
@@ -205,12 +207,12 @@ static void Camera_Task(void *params)
         xQueueReceive(camera_cmd_queue, &current_cmd, portMAX_DELAY);
         photo_idx = 0;
 
-        ESP_LOGI(LOG_TAG, 
+        Websocket_Printf(&ws_handle, 
             "Received photo command: {\n"
                 "\tyaw = %f\n"
                 "\ttimestamp = %02u:%02u:%02u\n"
                 "\tphoto_amount = %u\n"
-            "}",
+            "}\n",
             current_cmd.photo_args.yaw, 
             current_cmd.photo_args.timestamp.hours, current_cmd.photo_args.timestamp.minutes, current_cmd.photo_args.timestamp.seconds, 
             current_cmd.photo_args.photo_amount    
@@ -224,7 +226,7 @@ static void Camera_Task(void *params)
 #ifdef ARDUCAM_OV2640_H
             ret = OV2640_Capture(&camera, &remaining);
             if(ret != ESP_OK){
-                ESP_LOGE(LOG_TAG,"(Camera Task) Camera capture failed");
+                ESP_LOGE(LOG_TAG,"(Camera Task) Camera capture failed\n");
                 goto err;
             }
 #else
@@ -256,7 +258,7 @@ static void Camera_Task(void *params)
 
                 xfer_len = (remaining >= CAMERA_CHUNK_SIZE) ? CAMERA_CHUNK_SIZE : remaining;
                 
-                #ifdef ARDUCAM_OV2640_H
+#ifdef ARDUCAM_OV2640_H
                 // Read image data and store it after the chunk header
                 ret = OV2640_ReadChunk( &camera, 
                     &chunk_buffer[offsetof(camera_packet_chunk_t, data)], 
@@ -265,12 +267,12 @@ static void Camera_Task(void *params)
                         ESP_LOGE(LOG_TAG,"(Camera Task) Error in chunk #%u", chunk_idx);
                     goto err;
                 }
-                #else
+#else
                 memcpy( &chunk_buffer[offsetof(camera_packet_chunk_t, data)], 
                 &img1_jpg_start[CAMERA_CHUNK_SIZE * chunk_idx],
                         xfer_len);
                         remaining -= xfer_len;     
-                        #endif            
+#endif            
                         // Create the chunk header
                 camera_packet_chunk_t chunk_header = {
                     .type   = PACKET_TYPE_CAMERA_CHUNK,
@@ -287,7 +289,7 @@ static void Camera_Task(void *params)
                     on_camera_chunk_send, camera_read_semphr);
                     
                 if(ret != ESP_OK){
-                    ESP_LOGE(LOG_TAG,"(Camera Task) Error sending chunk #%u", chunk_idx);
+                    Websocket_Printf(&ws_handle,"(Camera Task) Error sending chunk #%u\n", chunk_idx);
                     goto err;
                 }
                 
@@ -296,14 +298,14 @@ static void Camera_Task(void *params)
                 if(xSemaphoreTake(camera_read_semphr, pdMS_TO_TICKS(CAMERA_CHUNK_TIMEOUT_MS))){
                     ++chunk_idx;
                 }else{
-                    ESP_LOGE(LOG_TAG,"(Camera Task) Error sending chunk #%u  (Sempahore Timeout)", chunk_idx);
+                    Websocket_Printf(&ws_handle, "(Camera Task) Error sending chunk #%u  (Semaphore Timeout)\n", chunk_idx);
                     goto err;
                 }    
             }
         }
 
         if(loop_iters >= CAMERA_READ_MAX_LOOP_ITERS){
-            ESP_LOGE(LOG_TAG,"(Camera Task) Max loop iterations reached!");
+            Websocket_Printf(&ws_handle,"(Camera Task) Max loop iterations reached!");
             goto err;
         }
 
@@ -316,9 +318,10 @@ static void Camera_Task(void *params)
     err:
         chunk_idx = 0U;
         remaining = 0U;
+        xSemaphoreGive(camera_read_semphr);
         ulTaskNotifyValueClear(NULL, UINT_MAX);
         UART_SendFloatsatCmd(&uart_handle, "sys --invoke-cb on_photo_fail");
-        ESP_LOGE(LOG_TAG,"Photo failed!");
+        Websocket_Printf(&ws_handle,"Photo failed!\n");
     }
 
 }
@@ -346,6 +349,8 @@ void app_main(void)
     // So the buffer is 4-byte aligned
     static_assert(  (offsetof(camera_packet_chunk_t, data) % 4U) == 0 );
 
+    vTaskDelay(pdMS_TO_TICKS(3000));
+
     ESP_ERROR_CHECK(UART_Init(&uart_handle));
 
 #ifdef ARDUCAM_OV2640_H
@@ -362,6 +367,8 @@ void app_main(void)
     }
 
     ESP_ERROR_CHECK(Websocket_Init(&ws_handle));
+
+    Websocket_Printf(&ws_handle, "======= Websocket Init complete! =======\n");
 
     Websocket_WaitForClient(&ws_handle, portMAX_DELAY);
     ESP_LOGI(LOG_TAG, "Sending command: sys --invoke-cb on_bridge_active");

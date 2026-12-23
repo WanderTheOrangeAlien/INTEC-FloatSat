@@ -138,7 +138,7 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
         memcpy(&header,handle->dma_buffer,sizeof(floatsat_msg_header_t));
         
         if(header.sync != CMD_MSG_SYNC){
-            LOGE(LOG_TAG,"Invalid Sync word");
+//            LOGE(LOG_TAG,"Invalid Sync word");
             goto header_err;
         }
 

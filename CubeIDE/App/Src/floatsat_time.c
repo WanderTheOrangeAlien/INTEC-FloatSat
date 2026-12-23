@@ -145,6 +145,24 @@ err:
 
 }
 
+floatsat_err_t RTC_ClearAlarm(rtc_handle_t *handle)
+{
+    if(!handle){
+        return ERR_INVALID_ARG;
+    }
+
+    HAL_StatusTypeDef ret = HAL_RTC_DeactivateAlarm(handle->rtc, RTC_ALARM_A);
+
+    if(ret == HAL_OK){
+        return ERR_OK;
+    }else{
+        return ERR_CORE_RTC_WRITE_FAIL;
+    }
+
+    return ERR_OK;
+
+}
+
 floatsat_err_t Time_ParseString(const char *buffer, floatsat_time_t *time)
 {
     if(!buffer || !time){

@@ -28,6 +28,8 @@ floatsat_err_t RTC_SetAlarm(rtc_handle_t *handle,
                             uint8_t day, 
                             const rtc_callback_t callback, 
                             void *args);
+floatsat_err_t RTC_ClearAlarm(rtc_handle_t *handle);
+
 
 floatsat_err_t Time_ParseString(const char *buffer, floatsat_time_t *time);
 floatsat_err_t Time_ParseDateString(const char *buffer, floatsat_date_t *date);

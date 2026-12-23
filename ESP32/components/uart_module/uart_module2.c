@@ -2,9 +2,13 @@
 
 #if (UART_MODULE_VER == 2)
 
+#include "driver/gpio.h"
+
 #define UART_PARSING_HEADER     0
 #define UART_PARSING_BODY       1
 #define UART_PARSING_ERROR      2
+
+#define UART_LED_PIN            GPIO_NUM_2
 
 static void UART_Task(void *params);
 static void handle_floatsat_telemetry(uart_module_handle_t *handle, size_t rx_len);
@@ -12,13 +16,15 @@ static inline bool is_packet_type(uint8_t byte);
 static void on_packet_rx_complete(uart_module_handle_t *handle, size_t start, size_t end, uint8_t type);
 static const char *uart_event_type_to_str(uart_event_type_t event_type);
 
+static void flash_led(void);
+
 
 static void print_hex(uint8_t *buffer, size_t len);
 
 static const char LOG_TAG[] = "UART";
 
 static debug_buffer_t dbg_buffer = {
-    .buffer_size = 32768U,
+    .buffer_size = 16000U,
     .send_on_full = true,
     .active = false,
 };
@@ -75,6 +81,14 @@ esp_err_t UART_Init(uart_module_handle_t *handle)
     xTaskCreate(UART_Task, "Task_UART", UART_TASK_STACK_DEPTH, handle, 
                 UART_TASK_PRIORITY, &handle->task_handle);
 
+
+    gpio_config_t led_cfg = {
+        .mode = GPIO_MODE_OUTPUT,
+        .pin_bit_mask = (1 << UART_LED_PIN) 
+    };
+    gpio_config(&led_cfg);
+    gpio_set_level(UART_LED_PIN, 0U);
+
     ESP_LOGI(LOG_TAG,"UART Initialized!");
 
  
@@ -106,6 +120,7 @@ esp_err_t UART_SendFloatsatCmd(uart_module_handle_t *handle, const char *command
 
 static void UART_Task(void *params)
 {
+    // printf("Start: %u free\n",uxTaskGetStackHighWaterMark(NULL));
     uart_module_handle_t *handle = (uart_module_handle_t*)params;
     uart_event_t event;
     
@@ -113,21 +128,19 @@ static void UART_Task(void *params)
     while(1){
 
         if(xQueueReceive(handle->uart_queue, &event, portMAX_DELAY)){
-            DbgBuffer_Printf(&dbg_buffer, "=======QUEUE EVENT (%s)=======\n",uart_event_type_to_str(event.type));
+            // DbgBuffer_Printf(&dbg_buffer, "=======QUEUE EVENT (%s)=======\n",uart_event_type_to_str(event.type));
             // ESP_LOGI(LOG_TAG,"UART event. Type = %s(%u). Size = %u",uart_event_type_to_str(event.type),event.type, event.size);
 
             switch (event.type)
             {
             case UART_DATA:
                 if(handle->received_break && event.size == 1U){
-                    DbgBuffer_Printf(&dbg_buffer, " =====> Discarding BREAK byte\n");
+                    // DbgBuffer_Printf(&dbg_buffer, " =====> Discarding BREAK byte\n");
                     uint8_t dummy;
                     uart_read_bytes(handle->config.uart_port_num, &dummy, 1U, portMAX_DELAY);
                     handle->received_break = false;
                     break;
                 }
-
-
                 handle_floatsat_telemetry(handle, event.size);
                 break;
 
@@ -158,9 +171,21 @@ static void handle_floatsat_telemetry(uart_module_handle_t *handle, size_t rx_le
     static size_t idx = 0U, packet_start = 0U, packet_end = 0U;
     uint16_t end_marker = 0x0000;
 
+    // printf("rx_len=%u,rx_idx=%u\n",rx_len,handle->rx_idx);
+
+    if(rx_len + handle->rx_idx >= handle->config.rx_buff_size){
+        ESP_LOGE(LOG_TAG,"RX buffer full Flushing!");
+        memset(handle->rx_buffer, 0, handle->config.rx_buff_size);
+        handle->rx_idx = 0U;
+        uart_flush_input(handle->config.uart_port_num);
+        handle->rx_state = UART_PARSING_HEADER;
+        return;
+    }
+
     uart_read_bytes(handle->config.uart_port_num, &handle->rx_buffer[handle->rx_idx], rx_len, portMAX_DELAY);
-    handle->rx_idx += rx_len;
     DbgBuffer_Printf(&dbg_buffer, "================= Received %u bytes =================\n",rx_len);
+    DbgBuffer_PrintHex(&dbg_buffer, &handle->rx_buffer[handle->rx_idx], rx_len);
+    handle->rx_idx += rx_len;
 
     while(idx < handle->rx_idx){
 
@@ -295,7 +320,7 @@ static void on_packet_rx_complete(uart_module_handle_t *handle, size_t start, si
     // printf("\tWith idx=%u. Got data: ",handle->rx_idx);
     // print_str_with_hex((char*)handle->rx_buffer, handle->rx_idx);
     // printf("\n");
-
+    flash_led();
 
     switch (handle->current_packet_type)
     {
@@ -387,6 +412,22 @@ static void print_hex(uint8_t *buffer, size_t len)
     {
         printf("%02X ",buffer[i]);
     }
+}
+
+static void flash_led(void)
+{
+    const uint32_t period_ticks = pdMS_TO_TICKS(250U);
+    static TickType_t last_tick = 0U; 
+    static bool led_state = false;
+    
+    TickType_t now = xTaskGetTickCount();
+
+    if(last_tick + period_ticks >= now){
+        gpio_set_level(GPIO_NUM_2, led_state);
+        led_state = !led_state;
+        last_tick = now;
+    }
+
 }
 
 #endif

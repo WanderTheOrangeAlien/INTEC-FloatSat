@@ -96,7 +96,6 @@ int main(void)
   // Is it enabled?
 
   /* USER CODE END 1 */
-
   /* MCU Configuration--------------------------------------------------------*/
 
   /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
@@ -121,10 +120,10 @@ int main(void)
   MX_TIM3_Init();
   MX_TIM2_Init();
   MX_TIM12_Init();
-  MX_USART2_UART_Init();
   MX_RTC_Init();
   MX_I2C2_Init();
-  MX_I2C3_Init();
+  MX_USART2_UART_Init();
+  MX_USART1_UART_Init();
   /* USER CODE BEGIN 2 */
 
   // From Percepio View 
@@ -142,15 +141,15 @@ int main(void)
         .init_fn      = MX_I2C2_Init
       },
       {
-        .periph       = &LIGHT_SENSOR2_I2C,
-        .gpio_port    = I2C3_SDA_GPIO_Port,
-        .scl_pin_mask = I2C3_SCL_Pin,
-        .sda_pin_mask = I2C3_SDA_Pin,
-        .init_fn      = MX_I2C3_Init
-      }
+        .periph       = &LIGHT_SENSOR_I2C,
+        .gpio_port    = I2C2_SDA_GPIO_Port,
+        .scl_pin_mask = I2C2_SCL_Pin,
+        .sda_pin_mask = I2C2_SDA_Pin,
+        .init_fn      = MX_I2C2_Init
+      },
     },
       
-    .main_uart                =   &MAIN_UART,
+    .main_uart                =   &AUX_UART,
     .motor_pwm_timer          =   &MOTOR_PWM_TIM,
     .encoder_timer            =   &MOTOR_ENCODER_TIM,
     .encoder_sampling_timer   =   &ENCODER_SAMPLER_TIM,

@@ -106,6 +106,10 @@
     GAIN_RANGE_MAX_FACTOR: 5.0,
     ANGLE_MIN_DEG: -180,
     ANGLE_MAX_DEG: 180,
+    PHOTO_AMOUNT_MAX: 10, // CMD_MAX_PHOTO_AMOUNT_PER_INSTRUCTION (Shared/fs_commands.h)
+    QUICK_PHOTO_DELAY_S: 15, // Debe superar CORE_PHOTO_PREPARATION_TIME_S (10 s, floatsat_core_types.h)
+    PHOTO_REFRESH_DELAY_MS: 300, // Pausa antes de photo -i tras photo add / photo reset, para no encadenar comandos
+    PHOTO_INFO_TIMEOUT_MS: 3000, // Espera máxima de la tabla de photo -i
 
     // Estados Sunchaser (CubeIDE/App/Inc/floatsat_core_types.h)
     SUNCHASER_STATE: {
